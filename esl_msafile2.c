@@ -789,9 +789,12 @@ esl_msafile2_ReadInfoPfam(ESL_MSAFILE2 *afp, FILE *listfp, ESL_ALPHABET *abc, in
  *                         if seqs2regurg is NULL (enforced by contract).
  *                         If both are NULL all seqs are written.
  *           useme       - [0..apos..exp_alen-1] TRUE to include position apos in output of 
- *                         aligned data (GC,GR,aseq), FALSE to remove it, can be NULL
- *           add2me      - [0..apos..exp_alen-1] number of all gaps to add after each
- *                         position of aligned data (GC,GR,aseq), can be NULL
+ *                         aligned data (GC,GR,aseq), FALSE to remove it, can be NULL.
+ *                         Here apos is 0-based, 0..exp_alen-1.
+ *           add2me      - [0..apos..exp_alen] number of all gaps to add after each
+ *                         position of aligned data (GC,GR,aseq), can be NULL.
+ *                         Here apos is 1-based, 1..exp_alen. (Sorry.) addtome[0]
+ *                         is the number of gaps to add before the first MSA column.
  *           exp_alen    - expected alignment length, -1 if unknown, which
  *                         is okay as long as useme == add2me == NULL
  *           gapchar2add   - gap character, only relevant if add2me != NULL
