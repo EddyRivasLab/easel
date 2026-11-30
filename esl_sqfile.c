@@ -3654,6 +3654,9 @@ inmap_fasta(ESL_SQFILE *sqfp, const ESL_DSQ *abc_inmap)
  * until a > is reached).
  * Parse the header line, storing name and description in <sq>.
  * 
+ * The header line ends in \n or \r\n. An old Mac \r-only line
+ * ending is a format error.
+ *
  * On success, returns <eslOK> and:
  *    sq->name contains sequence name (and may have been reallocated, changing sq->nalloc)
  *    sq->desc contains description line (and may have been reallocated, changing sq->dalloc)
@@ -3721,7 +3724,21 @@ header_fasta(ESL_SQFILE *sqfp, ESL_SQ *sq)
     status = nextchar(sqfp, &c);
   sq->hoff = sqfp->boff + sqfp->bpos;
   
-  while (status == eslOK && (c == '\n' || c == '\r')) status = nextchar(sqfp, &c); /* skip past eol (DOS \r\n, MAC \r, UNIX \n */
+  /* Skip past the eol (\n or \r\n), and any blank lines after it.
+   * A \r that isn't followed by \n is an old Mac (\r only) eol,
+   * which we don't support.
+   */
+  while (status == eslOK && (c == '\n' || c == '\r'))
+    {
+      if (c == '\r')
+        {
+          status = nextchar(sqfp, &c);
+          if (status == eslEOF || (status == eslOK && c != '\n'))
+            ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "\\r not followed by \\n; old Mac line endings (\\r only) aren't supported");
+          if (status != eslOK) break;
+        }
+      status = nextchar(sqfp, &c);
+    }
   if (status != eslOK && status != eslEOF) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Unexpected failure in parsing FASTA name/description line");
   /* Edge case: if the last sequence in the file is L=0, no residues, we are EOF now, not OK; but we'll return OK because we parsed the header line */
 
@@ -4505,19 +4522,12 @@ end_daemon(ESL_SQFILE *sqfp, ESL_SQ *sq)
   c =  sqfp->buf[sqfp->bpos++];
   if (c != '/') ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "did not find // terminator at end of seq record");
 
-  /* skip to end of line */
-  while (c != '\n' && c != '\r' && sqfp->bpos < sqfp->nc) c =  sqfp->buf[sqfp->bpos++];
-  if (c == '\n' && sqfp->linenumber != -1) sqfp->linenumber++;
-
-  /* skip past end of line (\n, \r\n, or \r). Peek at the next char
-   * rather than reading it, so we don't consume the '>' that starts
-   * the next record.
+  /* skip to the end of the // line (\n or \r\n), and past its \n.
+   * header_fasta() skips any blank lines after it, as whitespace
+   * before the next record.
    */
-  while (sqfp->bpos < sqfp->nc && (sqfp->buf[sqfp->bpos] == '\n' || sqfp->buf[sqfp->bpos] == '\r'))
-    {
-      if (sqfp->buf[sqfp->bpos] == '\n' && sqfp->linenumber != -1) sqfp->linenumber++;
-      sqfp->bpos++;
-    }
+  while (c != '\n' && sqfp->bpos < sqfp->nc) c =  sqfp->buf[sqfp->bpos++];
+  if (c == '\n' && sqfp->linenumber != -1) sqfp->linenumber++;
 
   return eslOK;
 }
@@ -4543,9 +4553,9 @@ fileheader_hmmpgmd(ESL_SQFILE *sqfp)
 
   if (c != '#') ESL_FAIL(eslEFORMAT, sqfp->errbuf, "hmmpgmd file expected to start with #");
 
-  /* skip first line; remainder of file is FASTA format */
-  while (status == eslOK && (c != '\n' && c != '\r')) status = nextchar(sqfp, &c); 
-  if (status == eslEOF) return eslEOF;
+  /* skip first line (ending in \n or \r\n); remainder of file is FASTA format */
+  while (status == eslOK && c != '\n') status = nextchar(sqfp, &c); 
+  if (status == eslEOF) ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "hmmpgmd # header line doesn't end in \\n");
 
   /* next character read should be the '>' of the first FASTA record. We're properly positioned at "start of file". */
   return eslOK;
@@ -5524,6 +5534,65 @@ utest_daemon(void)
 }
 
 
+/* utest_lone_cr()
+ *
+ * Old Mac line endings (\r alone) aren't supported. A file that uses
+ * them must give a format error, not be read (FASTA, daemon, and
+ * hmmpgmd used to read them) or misread. The FASTA, daemon, and
+ * hmmpgmd parsers say why (we can only check that for FASTA and
+ * daemon; hmmpgmd fails in esl_sqfile_Open(), which doesn't return
+ * its message). Both an explicit format and format
+ * autodetection are tested for FASTA. (\n and \r\n line endings are
+ * tested elsewhere, in utest_daemon(), utest_linenumbers(), and
+ * utest_parse().)
+ */
+static void
+utest_lone_cr(void)
+{
+  char        msg[256];
+  char        tmpfile[32];
+  ESL_SQFILE *sqfp = NULL;
+  ESL_SQ     *sq   = NULL;
+  int         i, t, fmt;
+  int         status;
+  struct { int fmt; int explain; char *data; } test[] = {   // explain: check that the error message says \r-only line endings aren't supported
+    { eslSQFILE_FASTA,   TRUE,  ">seq1 desc\rACGTACGTAC\r>seq2\rACGT\r" },
+    { eslSQFILE_DAEMON,  TRUE,  ">seq1 desc\rACGTACGTAC\r//\r>seq2\rACGT\r//\r" },
+    { eslSQFILE_HMMPGMD, FALSE, "#14 2 1 2 2\r>1 1\rACGTACGTAC\r>2 1\rACGT\r" },
+    { eslSQFILE_EMBL,    FALSE, "ID   SEQ1; SV 1; linear; DNA; STD; UNC; 10 BP.\rAC   X00001;\rDE   seq one\r"
+                                "SQ   Sequence 10 BP;\r     acgtacgtac                                                           10\r//\r" },
+    { eslSQFILE_UNIPROT, FALSE, "ID   SEQ1_HUMAN              Reviewed;          10 AA.\rAC   P00001;\rDE   RecName: Full=One;\r"
+                                "SQ   SEQUENCE   10 AA;  1000 MW;  0000000000000000 CRC64;\r     ACGTACGTAC\r//\r" },
+    { eslSQFILE_GENBANK, FALSE, "LOCUS       SEQ1                      10 bp    DNA     linear   UNC 01-JAN-2000\rDEFINITION  seq one\r"
+                                "ORIGIN\r        1 acgtacgtac\r//\r" },
+  };
+  int ntests = sizeof(test) / sizeof(test[0]);
+
+  for (i = 0; i <= ntests; i++)   // i == ntests: test 0 again (FASTA), with format autodetection
+    {
+      t   = (i == ntests ? 0                 : i);
+      fmt = (i == ntests ? eslSQFILE_UNKNOWN : test[i].fmt);
+
+      snprintf(msg, 256, "sqfile lone_cr unit test failed (%s%s)", esl_sqfile_DecodeFormat(test[t].fmt), (i == ntests ? ", autodetected" : ""));
+      write_test_file(tmpfile, test[t].data, FALSE);
+
+      sq     = esl_sq_Create();
+      status = esl_sqfile_Open(tmpfile, fmt, NULL, &sqfp);          // hmmpgmd fails here, on its # header line
+      if (status == eslOK)
+        {
+          if (sqfp->format != test[t].fmt) esl_fatal(msg);
+          while ((status = esl_sqfile_Read(sqfp, sq)) == eslOK) esl_sq_Reuse(sq);
+          if (test[t].explain && strstr(sqfp->errbuf, "\\r") == NULL) esl_fatal(msg);
+          esl_sqfile_Close(sqfp);
+        }
+      if (status != eslEFORMAT) esl_fatal(msg);
+
+      esl_sq_Destroy(sq);
+      remove(tmpfile);
+    }
+}
+
+
 /* utest_linenumbers()
  *
  * Parse errors report the correct line number, in each unaligned
@@ -6367,6 +6436,7 @@ main(int argc, char **argv)
   utest_long_first_line(abc);
   utest_parse          (abc);
   utest_daemon();
+  utest_lone_cr();
   utest_linenumbers(abc);
   utest_open_stream    (r, abc, sqarr, N);
   utest_open_stream_errors();
