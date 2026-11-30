@@ -4444,8 +4444,11 @@ end_daemon(ESL_SQFILE *sqfp, ESL_SQ *sq)
   /* skip to end of line */
   while (c != '\n' && c != '\r' && sqfp->bpos < sqfp->nc) c =  sqfp->buf[sqfp->bpos++];
 
-  /* skip past end of line */
-  while ((c == '\n' || c == '\r') && sqfp->bpos < sqfp->nc) c =  sqfp->buf[sqfp->bpos++];
+  /* skip past end of line (\n, \r\n, or \r). Peek at the next char
+   * rather than reading it, so we don't consume the '>' that starts
+   * the next record.
+   */
+  while (sqfp->bpos < sqfp->nc && (sqfp->buf[sqfp->bpos] == '\n' || sqfp->buf[sqfp->bpos] == '\r')) sqfp->bpos++;
 
   return eslOK;
 }
@@ -5388,6 +5391,57 @@ utest_long_first_line(ESL_ALPHABET *abc)
 }
 
 
+/* utest_daemon()
+ *
+ * Reads several records from one daemon-format file, with \n and
+ * with \r\n line endings.
+ *
+ * end_daemon() used to read one character too far when skipping past
+ * the end of the // line, consuming the '>' of the next record, so
+ * only the first record of a daemon input could be read.
+ */
+static void
+utest_daemon(void)
+{
+  char       *msg  = "sqfile daemon unit test failed";
+  char       *data = ">seq1 desc one\nACGT\nACGT\n//\n>seq2\nGGCC\n//\n>seq3 desc three\nTTAA\nTT\n//\n";
+  char       *name[3] = { "seq1",     "seq2", "seq3"       };
+  char       *desc[3] = { "desc one", "",     "desc three" };
+  char       *seq[3]  = { "ACGTACGT", "GGCC", "TTAATT"     };
+  char        tmpfile[32];
+  FILE       *fp   = NULL;
+  ESL_SQFILE *sqfp = NULL;
+  ESL_SQ     *sq   = esl_sq_Create();
+  const char *s;
+  int         dos, i;
+
+  for (dos = 0; dos < 2; dos++)   // dos=1: \r\n line endings
+    {
+      strcpy(tmpfile, "esltmpXXXXXX");
+      if (esl_tmpfile_named(tmpfile, &fp) != eslOK) esl_fatal(msg);
+      for (s = data; *s; s++) {
+        if (dos && *s == '\n') fputc('\r', fp);
+        fputc(*s, fp);
+      }
+      fclose(fp);
+
+      if (esl_sqfile_Open(tmpfile, eslSQFILE_DAEMON, NULL, &sqfp) != eslOK) esl_fatal(msg);
+      for (i = 0; i < 3; i++)
+        {
+          if (esl_sqfile_Read(sqfp, sq)  != eslOK) esl_fatal(msg);
+          if (strcmp(sq->name, name[i])  != 0)     esl_fatal(msg);
+          if (strcmp(sq->desc, desc[i])  != 0)     esl_fatal(msg);
+          if (strcmp(sq->seq,  seq[i])   != 0)     esl_fatal(msg);
+          esl_sq_Reuse(sq);
+        }
+      if (esl_sqfile_Read(sqfp, sq) != eslEOF) esl_fatal(msg);
+      esl_sqfile_Close(sqfp);
+      remove(tmpfile);
+    }
+  esl_sq_Destroy(sq);
+}
+
+
 /* utest_parse()
  *
  * esl_sqfile_Parse() on one entry in each format it supports, with a
@@ -6051,6 +6105,7 @@ main(int argc, char **argv)
   utest_guess_empty_seq();
   utest_long_first_line(abc);
   utest_parse          (abc);
+  utest_daemon();
   utest_open_stream    (r, abc, sqarr, N);
   utest_open_stream_errors();
   utest_uniprot();
