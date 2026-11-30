@@ -357,8 +357,9 @@ compiler.
 #### Don't assume  `char` is signed.
 
 Don't assign values other than 0..127 to a `char`. Don't do arithmetic
-on a `char`. Don't use -1 as an "unset" flag in a `char`. If you need
-a signed 8-bit quantity use `int8_t`.
+on a `char` that could result in a negative result. Don't use -1 as an
+"unset" flag in a `char`. If you need a signed 8-bit quantity use
+`int8_t`.
 
 A system is allowed to treat `char` as signed or unsigned.  Linux,
 macOS, and Windows treat `char` as signed, but PowerPC and ARM (aside

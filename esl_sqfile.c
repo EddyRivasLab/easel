@@ -28,6 +28,7 @@
  */
 #include <esl_config.h>
 
+#include <stdarg.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -65,6 +66,7 @@ static int  read_nres(ESL_SQFILE *sqfp, ESL_SQ *sq, int64_t nskip, int64_t nres,
 static int  skip_whitespace(ESL_SQFILE *sqfp);
 static int  convert_sq_to_msa(ESL_SQ *sq, ESL_MSA **ret_msa);
 static int  parse_taxid(const char *s, const char *prefix, int32_t *ret_taxid);
+static void sqfile_errmsg(ESL_SQFILE *sqfp, const char *format, ...);
 
 /* EMBL format */
 static void config_embl(ESL_SQFILE *sqfp);
@@ -100,6 +102,19 @@ static int  end_daemon   (ESL_SQFILE *sqfp, ESL_SQ *sq);
 
 /* HMMPGMD format */
 static int  fileheader_hmmpgmd(ESL_SQFILE *sqfp);
+
+
+
+/* ESL_SQFILE_FAIL(), ESL_SQFILE_XFAIL()
+ *
+ * Like ESL_{FAIL|XFAIL}(), specialized for parse errors in <sqfp>:
+ * error message in <sqfp->errbuf> is prefixed by "Line <n>: " if we
+ * know the line number <sqfp->linenumber>.
+ */
+#define ESL_SQFILE_FAIL(code, sqfp, ...)  do { sqfile_errmsg((sqfp), __VA_ARGS__); return (code); } while (0)
+#define ESL_SQFILE_XFAIL(code, sqfp, ...) do { status = (code); sqfile_errmsg((sqfp), __VA_ARGS__); goto ERROR; } while (0)
+
+
 
 
 /*****************************************************************
@@ -752,12 +767,15 @@ sqfile_guess_format(ESL_SQFILE *sqfp)
    * sqfp. Turn off linebased mode. Leave recording on for the MSA
    * format detection guesser. Leave sqfp->mem alone, and set
    * sqfp->mpos back to the start of the file's data (position 0).
+   * Reset the line number too; peeking at lines advanced it.
    */
   free(sqfp->buf);
   sqfp->mpos         = 0;
   sqfp->is_linebased = FALSE;
   sqfp->buf          = NULL;
   sqfp->balloc       = 0;
+  sqfp->nc           = 0;
+  sqfp->linenumber   = 1;
 
   /* If we haven't determined an unaligned format by peeking, then
    * check if it's an MSA file.
@@ -977,6 +995,7 @@ esl_sqfile_GuessAlphabet(ESL_SQFILE *sqfp, int *ret_type)
 
   /* reset the sqfp, so subsequence reads will use the recording next */
   sqfp->mpos         = 0;
+  sqfp->nc           = 0;   // so loadbuf() below doesn't count a line
   sqfp->linenumber   = 1;
   sqfp->is_recording = FALSE;
   if ((status = loadbuf(sqfp)) != eslOK) ESL_EXCEPTION(status, "buffer load failed, but shouldn't have"); // only affects line-oriented parser: reload buf from mem
@@ -1549,9 +1568,10 @@ esl_sqfile_ReadWindow(ESL_SQFILE *sqfp, int C, int W, ESL_SQ *sq)
         sq->L          = sqfp->L;
         sq->n          = 0;
 
-        if (sqfp->nc > 0) 
+        if (sqfp->nc > 0) {
           sqfp->bookmark_offset  = sqfp->boff+sqfp->bpos; // remember where the next seq starts
-        else {
+          sqfp->bookmark_linenum = sqfp->linenumber;      //   ... and what line it's on
+        } else {
           sqfp->bookmark_offset  = 0;                     // signals for EOF, no more seqs
           sqfp->bookmark_linenum = 0;
         }
@@ -2231,6 +2251,7 @@ esl_sqfile_Position(ESL_SQFILE *sqfp, off_t offset)
       sqfp->prvbpl     = -1;
       sqfp->linenumber = (offset == 0) ? 1 : -1;  // -1 is "unknown" 
       sqfp->L          = -1;
+      sqfp->nc         = 0;                      // so loadbuf() doesn't count a line
       sqfp->mpos       = sqfp->mn;               // this forces loadbuf to load new data 
       if ((status = loadbuf(sqfp)) != eslOK) return status;
     }
@@ -3025,6 +3046,7 @@ loadmem(ESL_SQFILE *sqfp)
  * Reset sqfp->boff to be the position of the start of the block/line.
  * Reset sqfp->bpos to 0.
  * Reset sqfp->nc to the number of chars (bytes) in the new block/line.
+ * In line-based mode, advance sqfp->linenumber to the new line.
  * Returns eslOK on success; eslEOF if there's no more data in the file.
  * (sqfp->nc == 0 is the same as eslEOF: no data in the new buffer.)
  * Can throw an <eslEMEM> error.
@@ -3035,6 +3057,7 @@ loadbuf(ESL_SQFILE *sqfp)
   void *tmp;
   char *nlp;
   int   n;
+  int   had_line;
   int   status = eslOK;
 
   if (! sqfp->is_linebased)
@@ -3051,6 +3074,17 @@ loadbuf(ESL_SQFILE *sqfp)
     }
   else
     { /* Copy next line from <mem> into <buf>. Might require new load(s) into <mem>. */
+      /* Line-based parsers count lines here: moving from one line to
+       * the next advances <linenumber>. We always load a complete
+       * line, so if there was a line in <buf> (<nc> > 0) and we load
+       * another, the first ended in \n. (Don't look for the \n in
+       * <buf>; parsers can modify their copy of the line.) Their
+       * inmaps ignore \n, so seebuf() doesn't also count lines.
+       * Callers that reset <linenumber> also set <nc> to 0, so the
+       * line they load next isn't counted.
+       */
+      had_line = (sqfp->nc > 0);
+
       if (sqfp->mpos >= sqfp->mn) {
         if ((status = loadmem(sqfp)) == eslEMEM) return status;
       }
@@ -3084,6 +3118,7 @@ loadbuf(ESL_SQFILE *sqfp)
       }
       sqfp->bpos  = 0;
       sqfp->buf[sqfp->nc] = '\0';
+      if (had_line && sqfp->nc > 0 && sqfp->linenumber != -1) sqfp->linenumber++;
     }
   return (sqfp->nc == 0 ? eslEOF : eslOK);
 
@@ -3098,6 +3133,9 @@ loadbuf(ESL_SQFILE *sqfp)
  * we will refill the buffer w/ fresh fread() when needed, in which
  * case c =  sqfp->buf[0] and sqfp->bpos = 0.
  * 
+ * Stepping past a \n advances sqfp->linenumber. (Only in block mode;
+ * in line-based mode, loadbuf() counts lines.)
+ *
  * Returns <eslOK> on success.
  * Return  <eslEOF> if we ran out of data in <sqfp>.
  * May throw an <eslEMEM> error.
@@ -3107,6 +3145,7 @@ nextchar(ESL_SQFILE *sqfp, char *ret_c)
 {
   int status;
 
+  if (! sqfp->is_linebased && sqfp->buf[sqfp->bpos] == '\n' && sqfp->linenumber != -1) sqfp->linenumber++;
   sqfp->bpos++;
   if (sqfp->nc == sqfp->bpos && (status = loadbuf(sqfp)) != eslOK) return status;
   *ret_c = sqfp->buf[sqfp->bpos];
@@ -3176,7 +3215,7 @@ seebuf(ESL_SQFILE *sqfp, int64_t maxn, int64_t *opt_nres, int64_t *opt_endpos)
     {
       sym = sqfp->buf[bpos];
       //printf ("nres: %d, bpos: %d  (%d)\n", nres, bpos, sym);
-      if (!isascii(sym)) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": non-ASCII character %c in sequence", sqfp->linenumber, sym); 
+      if (!isascii(sym)) ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "non-ASCII character %c in sequence", sym); 
       x   = sqfp->inmap[sym];
 
       if      (x <= 127) nres++;
@@ -3216,7 +3255,7 @@ seebuf(ESL_SQFILE *sqfp, int64_t maxn, int64_t *opt_nres, int64_t *opt_endpos)
           lasteol       = bpos;
           if (sqfp->linenumber != -1) sqfp->linenumber++;
         }
-      else if (x == eslDSQ_ILLEGAL) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": illegal character %c", sqfp->linenumber, sym);
+      else if (x == eslDSQ_ILLEGAL) ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "illegal character %c", sym);
       else if (x == eslDSQ_EOD)     { status = eslEOD; break; }
       else if (x != eslDSQ_IGNORED) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "inmap corruption?");
     }
@@ -3336,6 +3375,7 @@ skip_whitespace(ESL_SQFILE *sqfp)
   x  = sqfp->inmap[c];
 
   while ( isspace(c) ) {
+    if (c == '\n' && ! sqfp->is_linebased && sqfp->linenumber != -1) sqfp->linenumber++;  // in line-based mode, loadbuf() counts lines
     sqfp->bpos++;
 
     /* if at end of buffer, reload it */
@@ -3544,6 +3584,29 @@ parse_taxid(const char *s, const char *prefix, int32_t *ret_taxid)
   *ret_taxid = (int32_t) taxid;
   return eslOK;
 }
+
+/* sqfile_errmsg()
+ *
+ * Format a parse error message into <sqfp->errbuf>, printf()-style,
+ * prefixed by "Line <n>: " if <sqfp->linenumber> is known (it's -1
+ * if unknown, after repositioning in the file with
+ * esl_sqfile_Position()). Used by the ESL_SQFILE_FAIL() and
+ * ESL_SQFILE_XFAIL() macros. Calls esl_fail(), like ESL_FAIL() does,
+ * so a debugging breakpoint in esl_fail() works here too.
+ */
+static void
+sqfile_errmsg(ESL_SQFILE *sqfp, const char *format, ...)
+{
+  char    msg[eslERRBUFSIZE];
+  va_list ap;
+
+  va_start(ap, format);
+  vsnprintf(msg, eslERRBUFSIZE, format, ap);
+  va_end(ap);
+
+  if (sqfp->linenumber > 0) esl_fail(sqfp->errbuf, "Line %" PRId64 ": %s", sqfp->linenumber, msg);
+  else                      esl_fail(sqfp->errbuf, "%s", msg);
+}
 /*-------- end, internal functions (all formats)  ---------------*/
 
 
@@ -3623,7 +3686,7 @@ header_fasta(ESL_SQFILE *sqfp, ESL_SQ *sq)
   if (status == eslOK && c == '>') {    /* accept the > */
     sq->roff = sqfp->boff + sqfp->bpos; /* store SSI record offset */
     status = nextchar(sqfp, &c);
-  } else if (c != '>') ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": unexpected char %c; expected FASTA to start with >", sqfp->linenumber, c);
+  } else if (c != '>') ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "unexpected char %c; expected FASTA to start with >", c);
   
   while (status == eslOK && (c == '\t' || c == ' ')) status = nextchar(sqfp, &c); /* skip space */
 
@@ -3635,7 +3698,7 @@ header_fasta(ESL_SQFILE *sqfp, ESL_SQ *sq)
       if (pos == sq->nalloc-1) { ESL_RALLOC(sq->name, tmp, sq->nalloc*2); sq->nalloc*=2; }
       status = nextchar(sqfp, &c); 
     }
-  if (pos == 0) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": no FASTA name found", sqfp->linenumber);
+  if (pos == 0) ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "no FASTA name found");
   sq->name[pos] = '\0';
   
   while (status == eslOK &&  (c == '\t' || c == ' ')) status = nextchar(sqfp, &c);   /* skip space */
@@ -3665,7 +3728,6 @@ header_fasta(ESL_SQFILE *sqfp, ESL_SQ *sq)
   sq->doff = sqfp->boff + sqfp->bpos;
   sqfp->prvrpl = sqfp->prvbpl = -1;
   sqfp->currpl = sqfp->curbpl = 0;
-  sqfp->linenumber++;
   return eslOK;
 
  ERROR:
@@ -3785,18 +3847,18 @@ header_embl(ESL_SQFILE *sqfp, ESL_SQ *sq)
    *  ID   SNRPA_DROME             Reviewed;         216 AA.
    *  ID   X06347; SV 1; linear; mRNA; STD; HUM; 1209 BP.
    */
-  if (strncmp(sqfp->buf, "ID   ", 5) != 0) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": failed to find ID line", sqfp->linenumber);
+  if (strncmp(sqfp->buf, "ID   ", 5) != 0) ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "failed to find ID line");
   
   s = sqfp->buf+5;
   if ( esl_strtok(&s, " ;", &tok) != eslOK)
-    ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": failed to parse name on ID line", sqfp->linenumber);
+    ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "failed to parse name on ID line");
   if ((status = esl_sq_SetName(sq, tok)) != eslOK) return status;
   sq->roff = sqfp->boff;/* record the offset of the ID line */
   
   /* Look for SQ line; parsing optional info as we go.
    */
   do {
-    if ( loadbuf(sqfp) != eslOK) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": failed to find SQ line", sqfp->linenumber);
+    if ( loadbuf(sqfp) != eslOK) ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "failed to find SQ line");
 
     /* "The format of the AC line is:
      *    AC   AC_number_1;[ AC_number_2;]...[ AC_number_N;]
@@ -3817,7 +3879,7 @@ header_embl(ESL_SQFILE *sqfp, ESL_SQ *sq)
       {
         s = sqfp->buf+5;
         if ( esl_strtok(&s, ";", &tok) != eslOK)
-          ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": failed to parse accession on AC line", sqfp->linenumber);
+          ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "failed to parse accession on AC line");
         if ((status = esl_sq_SetAccession(sq, tok)) != eslOK) return status;
       }
 
@@ -3846,7 +3908,7 @@ header_embl(ESL_SQFILE *sqfp, ESL_SQ *sq)
         s = sqfp->buf+5;
         esl_strchop(s, sqfp->nc-5);
         if ((status = esl_sq_AppendDesc(sq, s)) != eslOK)
-          ESL_FAIL(status, sqfp->errbuf, "Line %" PRId64 ": failed to parse description on DE line", sqfp->linenumber);
+          ESL_SQFILE_FAIL(status, sqfp, "failed to parse description on DE line");
       }
 
     /* NCBI taxonomy id. UniProtKB has an OX line:
@@ -3859,10 +3921,10 @@ header_embl(ESL_SQFILE *sqfp, ESL_SQ *sq)
      */
     if (strncmp(sqfp->buf, "OX   ", 5) == 0 && sq->tax_id == -1 &&
         parse_taxid(sqfp->buf+5, "NCBI_TaxID=", &(sq->tax_id)) == eslEFORMAT)
-      ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": NCBI taxid on OX line is too large", sqfp->linenumber);
+      ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "NCBI taxid on OX line is too large");
     if (strncmp(sqfp->buf, "FT   ", 5) == 0 && sq->tax_id == -1 &&
         parse_taxid(sqfp->buf+5, "/db_xref=\"taxon:", &(sq->tax_id)) == eslEFORMAT)
-      ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": NCBI taxid in FT db_xref is too large", sqfp->linenumber);
+      ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "NCBI taxid in FT db_xref is too large");
 
     /* UniProt: "The format of the SQ line is:
      *  SQ   SEQUENCE XXXX AA; XXXXX MW; XXXXXXXXXXXXXXXX CRC64;"
@@ -3887,7 +3949,7 @@ end_embl(ESL_SQFILE *sqfp, ESL_SQ *sq)
 {
   int status;
 
-  if (strncmp(sqfp->buf, "//", 2) != 0) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": did not find // terminator at end of seq record", sqfp->linenumber);
+  if (strncmp(sqfp->buf, "//", 2) != 0) ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "did not find // terminator at end of seq record");
   sq->eoff = sqfp->boff + sqfp->nc - 1;
   status = loadbuf(sqfp);
   if      (status == eslEOF) return eslOK; /* ok, actually. */
@@ -3985,9 +4047,9 @@ header_uniprot(ESL_SQFILE *sqfp, ESL_SQ *sq)
   char *pe          = NULL;   // protein existence level
   char *sv          = NULL;   // sequence version
   char *desc        = NULL;   // the description we construct
-  char *pname;                // ptr to protein name: recname | subname | detext
-  char *s;
-  char *tok;
+  char *pname       = NULL;   // ptr to protein name: recname | subname | detext
+  char *s           = NULL;
+  char *tok         = NULL;
   const char *fragment = NULL; // "(Fragment)" | "(Fragments)" | NULL
   int   in_gene1    = TRUE;   // TRUE until a "GN   and" line ends the first gene
   int   n;
@@ -3999,25 +4061,25 @@ header_uniprot(ESL_SQFILE *sqfp, ESL_SQ *sq)
     else if (status != eslOK) return status; /* abnormal */
   }
 
-  if (strncmp(sqfp->buf, "ID   ", 5) != 0) ESL_XFAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": failed to find ID line", sqfp->linenumber);
+  if (strncmp(sqfp->buf, "ID   ", 5) != 0) ESL_SQFILE_XFAIL(eslEFORMAT, sqfp, "failed to find ID line");
   s = sqfp->buf+5;
-  if (esl_strtok(&s, " ;", &tok) != eslOK)   ESL_XFAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": failed to parse name on ID line", sqfp->linenumber);
+  if (esl_strtok(&s, " ;", &tok) != eslOK)   ESL_SQFILE_XFAIL(eslEFORMAT, sqfp, "failed to parse name on ID line");
   if ((status = esl_strdup(tok, -1, &id)) != eslOK) goto ERROR;
-  if (esl_strtok(&s, " ;", &tok) != eslOK)   ESL_XFAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": failed to parse data class on ID line", sqfp->linenumber);
+  if (esl_strtok(&s, " ;", &tok) != eslOK)   ESL_SQFILE_XFAIL(eslEFORMAT, sqfp, "failed to parse data class on ID line");
   if      (strcmp(tok, "Reviewed")   == 0 || strcmp(tok, "STANDARD")    == 0) db = "sp";
   else if (strcmp(tok, "Unreviewed") == 0 || strcmp(tok, "PRELIMINARY") == 0) db = "tr";
-  else ESL_XFAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": ID line data class isn't Reviewed or Unreviewed; not UniProt format?", sqfp->linenumber);
+  else ESL_SQFILE_XFAIL(eslEFORMAT, sqfp, "ID line data class isn't Reviewed or Unreviewed; not UniProt format?");
   sq->roff = sqfp->boff;   /* record the offset of the ID line */
 
   /* Look for SQ line, collecting fields as we go. */
   do {
-    if ( loadbuf(sqfp) != eslOK) ESL_XFAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": failed to find SQ line", sqfp->linenumber);
+    if ( loadbuf(sqfp) != eslOK) ESL_SQFILE_XFAIL(eslEFORMAT, sqfp, "failed to find SQ line");
     esl_strchop(sqfp->buf, sqfp->nc);
     s = sqfp->buf+5;     // <buf> is always allocated >5 bytes, but <s> is only meaningful once a strncmp() below says it's a "XX   " line
 
     if (strncmp(sqfp->buf, "AC   ", 5) == 0 && acc == NULL)
       {
-        if (esl_strtok(&s, " ;", &tok) != eslOK) ESL_XFAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": failed to parse accession on AC line", sqfp->linenumber);
+        if (esl_strtok(&s, " ;", &tok) != eslOK) ESL_SQFILE_XFAIL(eslEFORMAT, sqfp, "failed to parse accession on AC line");
         if ((status = esl_strdup(tok, -1, &acc)) != eslOK) goto ERROR;
       }
     else if (strncmp(sqfp->buf, "DE   ", 5) == 0)
@@ -4033,7 +4095,7 @@ header_uniprot(ESL_SQFILE *sqfp, ESL_SQ *sq)
       }
     else if (strncmp(sqfp->buf, "OX   ", 5) == 0 && ox == NULL)
       {
-        if ((status = parse_taxid(s, "NCBI_TaxID=", &(sq->tax_id))) == eslEFORMAT) ESL_XFAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": NCBI taxid on OX line is too large", sqfp->linenumber);
+        if ((status = parse_taxid(s, "NCBI_TaxID=", &(sq->tax_id))) == eslEFORMAT) ESL_SQFILE_XFAIL(eslEFORMAT, sqfp, "NCBI taxid on OX line is too large");
         if (status == eslOK && (status = esl_sprintf(&ox, "%" PRId32, sq->tax_id)) != eslOK) goto ERROR;
       }
     else if (strncmp(sqfp->buf, "GN   ", 5) == 0 && in_gene1)
@@ -4052,7 +4114,7 @@ header_uniprot(ESL_SQFILE *sqfp, ESL_SQ *sq)
       }
   } while (strncmp(sqfp->buf, "SQ   ", 5) != 0);
 
-  if (acc == NULL) ESL_XFAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": failed to find AC line", sqfp->linenumber);
+  if (acc == NULL) ESL_SQFILE_XFAIL(eslEFORMAT, sqfp, "failed to find AC line");
   if ((status = esl_sq_FormatName(sq, "%s|%s|%s", db, acc, id)) != eslOK) goto ERROR;
 
   if      (recname) { pname = recname; uniprot_tidy(pname, ';'); }
@@ -4135,7 +4197,9 @@ uniprot_cat(char **dest, const char *key, const char *val)
 static void
 uniprot_tidy(char *s, char endc)
 {
-  char   *r, *w, *e;
+  char   *r = NULL;   // read ptr
+  char   *w = NULL;   // write ptr
+  char   *e = NULL;   // end of an evidence tag
   int64_t n;
 
   for (r = w = s; *r != '\0'; )
@@ -4213,8 +4277,8 @@ uniprot_gene(char *gn)
 {
   const char *key[3] = { "Name=", "OrderedLocusNames=", "ORFNames=" };
   char       *val[3] = { NULL, NULL, NULL };
-  char       *field;
-  char       *s;
+  char       *field = NULL;
+  char       *s     = NULL;
   int         k;
 
   while (*gn != '\0')
@@ -4315,7 +4379,7 @@ header_genbank(ESL_SQFILE *sqfp, ESL_SQ *sq)
   
   s = sqfp->buf+12;
   if ( esl_strtok(&s, " ", &tok) != eslOK)
-    ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": failed to parse name on LOCUS line", sqfp->linenumber);
+    ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "failed to parse name on LOCUS line");
   if ((status = esl_sq_SetName(sq, tok)) != eslOK) return status;
   sq->roff = sqfp->boff;/* record the disk offset to the LOCUS line */
   
@@ -4327,8 +4391,8 @@ header_genbank(ESL_SQFILE *sqfp, ESL_SQ *sq)
     if (strncmp(sqfp->buf, "VERSION   ", 10) == 0)
     {
       s = sqfp->buf+12;
-      if ( esl_strtok(&s, " \t\n", &tok) != eslOK)
-        ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": failed to parse VERSION line", sqfp->linenumber);
+      if ( esl_strtok(&s, " \t\r\n", &tok) != eslOK)   // \r: don't take the \r of a \r\n line ending into the accession
+        ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "failed to parse VERSION line");
       if ((status = esl_sq_SetAccession(sq, tok)) != eslOK) return status;
     }
 
@@ -4338,7 +4402,7 @@ header_genbank(ESL_SQFILE *sqfp, ESL_SQ *sq)
       s = sqfp->buf+12;
       esl_strchop(s, sqfp->nc-12);
       if ((status = esl_sq_AppendDesc(sq, s)) != eslOK)
-        ESL_FAIL(status, sqfp->errbuf, "Line %" PRId64 ": failed to parse desc on DEFINITION line", sqfp->linenumber);
+        ESL_SQFILE_FAIL(status, sqfp, "failed to parse desc on DEFINITION line");
     }
 
     /* Optional NCBI taxonomy id, from a db_xref in the FEATURES table's source feature:
@@ -4349,7 +4413,7 @@ header_genbank(ESL_SQFILE *sqfp, ESL_SQ *sq)
      */
     if (sqfp->buf[0] == ' ' && sq->tax_id == -1 &&
         parse_taxid(sqfp->buf, "/db_xref=\"taxon:", &(sq->tax_id)) == eslEFORMAT)
-      ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": NCBI taxid in db_xref is too large", sqfp->linenumber);
+      ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "NCBI taxid in db_xref is too large");
   } while (strncmp(sqfp->buf, "ORIGIN", 6) != 0);
 
   if (loadbuf(sqfp) != eslOK) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Failed to find any sequence");
@@ -4363,7 +4427,7 @@ end_genbank(ESL_SQFILE *sqfp, ESL_SQ *sq)
 {
   int status;
 
-  if (strncmp(sqfp->buf, "//", 2) != 0) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": did not find // terminator at end of seq record", sqfp->linenumber);
+  if (strncmp(sqfp->buf, "//", 2) != 0) ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "did not find // terminator at end of seq record");
   sq->eoff = sqfp->boff + sqfp->nc - 1;
   status = loadbuf(sqfp);
   if      (status == eslEOF) return eslOK; /* ok, actually; we'll detect EOF on next sq read */
@@ -4436,19 +4500,24 @@ end_daemon(ESL_SQFILE *sqfp, ESL_SQ *sq)
   if (sqfp->nc < 3) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Whoops, daemon input stream is corrupted");
 
   c =  sqfp->buf[sqfp->bpos++];
-  if (c != '/') ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": did not find // terminator at end of seq record", sqfp->linenumber);
+  if (c != '/') ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "did not find // terminator at end of seq record");
 
   c =  sqfp->buf[sqfp->bpos++];
-  if (c != '/') ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": did not find // terminator at end of seq record", sqfp->linenumber);
+  if (c != '/') ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "did not find // terminator at end of seq record");
 
   /* skip to end of line */
   while (c != '\n' && c != '\r' && sqfp->bpos < sqfp->nc) c =  sqfp->buf[sqfp->bpos++];
+  if (c == '\n' && sqfp->linenumber != -1) sqfp->linenumber++;
 
   /* skip past end of line (\n, \r\n, or \r). Peek at the next char
    * rather than reading it, so we don't consume the '>' that starts
    * the next record.
    */
-  while (sqfp->bpos < sqfp->nc && (sqfp->buf[sqfp->bpos] == '\n' || sqfp->buf[sqfp->bpos] == '\r')) sqfp->bpos++;
+  while (sqfp->bpos < sqfp->nc && (sqfp->buf[sqfp->bpos] == '\n' || sqfp->buf[sqfp->bpos] == '\r'))
+    {
+      if (sqfp->buf[sqfp->bpos] == '\n' && sqfp->linenumber != -1) sqfp->linenumber++;
+      sqfp->bpos++;
+    }
 
   return eslOK;
 }
@@ -5391,6 +5460,28 @@ utest_long_first_line(ESL_ALPHABET *abc)
 }
 
 
+/* write_test_file()
+ *
+ * Write string <data> to a new named tmpfile, converting its \n line
+ * endings to \r\n if <dos> is TRUE. Caller provides <tmpfile> space
+ * for the tmpfile name (at least 13 chars); caller removes the file.
+ */
+static void
+write_test_file(char *tmpfile, const char *data, int dos)
+{
+  FILE       *fp = NULL;
+  const char *s  = NULL;
+
+  strcpy(tmpfile, "esltmpXXXXXX");
+  if (esl_tmpfile_named(tmpfile, &fp) != eslOK) esl_fatal("failed to open tmpfile");
+  for (s = data; *s; s++) {
+    if (dos && *s == '\n') fputc('\r', fp);
+    fputc(*s, fp);
+  }
+  fclose(fp);
+}
+
+
 /* utest_daemon()
  *
  * Reads several records from one daemon-format file, with \n and
@@ -5409,22 +5500,13 @@ utest_daemon(void)
   char       *desc[3] = { "desc one", "",     "desc three" };
   char       *seq[3]  = { "ACGTACGT", "GGCC", "TTAATT"     };
   char        tmpfile[32];
-  FILE       *fp   = NULL;
   ESL_SQFILE *sqfp = NULL;
   ESL_SQ     *sq   = esl_sq_Create();
-  const char *s;
   int         dos, i;
 
   for (dos = 0; dos < 2; dos++)   // dos=1: \r\n line endings
     {
-      strcpy(tmpfile, "esltmpXXXXXX");
-      if (esl_tmpfile_named(tmpfile, &fp) != eslOK) esl_fatal(msg);
-      for (s = data; *s; s++) {
-        if (dos && *s == '\n') fputc('\r', fp);
-        fputc(*s, fp);
-      }
-      fclose(fp);
-
+      write_test_file(tmpfile, data, dos);
       if (esl_sqfile_Open(tmpfile, eslSQFILE_DAEMON, NULL, &sqfp) != eslOK) esl_fatal(msg);
       for (i = 0; i < 3; i++)
         {
@@ -5439,6 +5521,168 @@ utest_daemon(void)
       remove(tmpfile);
     }
   esl_sq_Destroy(sq);
+}
+
+
+/* utest_linenumbers()
+ *
+ * Parse errors report the correct line number, in each unaligned
+ * format, through each way of reading: esl_sqfile_Read(), _ReadInfo(),
+ * _ReadWindow() (with a small window), after format autodetection
+ * with and without esl_sqfile_GuessAlphabet() (both rewind the
+ * input), and _ReadBlock() in its windowed <long_target> mode. Each test
+ * file is tested with both \n and \r\n line endings. The test files
+ * have blank lines where formats allow them.
+ *
+ * Also: after esl_sqfile_Position() back to the start of the file,
+ * line numbers are right again; after _Position() to a nonzero
+ * offset, the line number is unknown (-1), and error messages omit
+ * the "Line <n>: " prefix; and after reading a reverse strand with
+ * _ReadWindow(), the line number is restored correctly when reading
+ * continues.
+ *
+ * The line-based parsers (EMBL, UniProt, GenBank) used to report
+ * every error at "Line 1"; FASTA didn't count blank lines before or
+ * after a header line; hmmpgmd didn't count its # header line; daemon
+ * didn't count its // lines.
+ */
+static void
+utest_linenumbers(ESL_ALPHABET *abc)
+{
+  char          msg[256];
+  char          prefix[32];
+  char          tmpfile[32];
+  ESL_SQFILE   *sqfp = NULL;
+  ESL_SQ       *sq   = NULL;
+  ESL_SQ_BLOCK *blk  = NULL;
+  int           i, dos, mode, alphatype;
+  int           status;
+  struct { int fmt; int guessable; int expected_line; char *data; } test[] = {   // guessable: format autodetection works on it
+    { eslSQFILE_FASTA,   TRUE,  10, "\n\n>seq1 desc\n\nACGTACGTAC\nACGT\n\n>seq2\nACGTACGTAC\nAC@T\n" },                  // bad residue; blank lines before and after headers
+    { eslSQFILE_FASTA,   FALSE,  3, "\n\nxseq1\nACGTACGTAC\n" },                                                       // bad header, after blank lines
+    { eslSQFILE_DAEMON,  FALSE,  7, ">seq1\nACGT\n//\n\n>seq2\nACGTACGTAC\nAC@T\n//\n" },                              // blank line after //
+    { eslSQFILE_HMMPGMD, FALSE,  6, "#20 2 1 2 2\n>1 1\nACGTACGTAC\n>2 1\nACGTACGTAC\nAC@T\n" },
+    { eslSQFILE_EMBL,    TRUE,  14, "ID   SEQ1; SV 1; linear; DNA; STD; UNC; 14 BP.\nAC   X00001;\nDE   seq one\n"
+                             "FT   source          1..14\nFT                   /db_xref=\"taxon:9606\"\n"
+                             "SQ   Sequence 14 BP;\n     acgtacgtac acgt                                                      14\n//\n"
+                             "ID   SEQ2; SV 1; linear; DNA; STD; UNC; 14 BP.\nAC   X00002;\nDE   seq two\n"
+                             "SQ   Sequence 14 BP;\n     acgtacgtac                                                           10\n"
+                             "     ac@t                                                                 14\n//\n" },
+    { eslSQFILE_EMBL,    TRUE,  11, "ID   SEQ1; SV 1; linear; DNA; STD; UNC; 14 BP.\nAC   X00001;\nDE   seq one\n"
+                             "SQ   Sequence 14 BP;\n     acgtacgtac acgt                                                      14\n//\n"
+                             "ID   SEQ2; SV 1; linear; DNA; STD; UNC; 14 BP.\nAC   X00002;\nDE   seq two\n"
+                             "FT   source          1..14\nFT                   /db_xref=\"taxon:99999999999\"\n"   // taxid too large
+                             "SQ   Sequence 14 BP;\n     acgtacgtac acgt                                                      14\n//\n" },
+    { eslSQFILE_EMBL,    TRUE,  10, "ID   SEQ1; SV 1; linear; DNA; STD; UNC; 14 BP.\nAC   X00001;\nDE   seq one\n"
+                             "SQ   Sequence 14 BP;\n     acgtacgtac acgt                                                      14\n//\n"
+                             "ID   SEQ2; SV 1; linear; DNA; STD; UNC; 14 BP.\nAC   X00002;\nDE   no SQ line\n//\n" },  // EOF looking for SQ: reported at last line
+    { eslSQFILE_UNIPROT, TRUE,  12, "ID   SEQ1_HUMAN              Reviewed;          14 AA.\nAC   P00001;\nDE   RecName: Full=One;\nOX   NCBI_TaxID=9606;\n"
+                             "SQ   SEQUENCE   14 AA;  1400 MW;  0000000000000000 CRC64;\n     ACGTACGTAC ACGT\n//\n"
+                             "ID   SEQ2_HUMAN              Reviewed;          14 AA.\nAC   P00002;\n"
+                             "SQ   SEQUENCE   14 AA;  1400 MW;  0000000000000000 CRC64;\n     ACGTACGTAC\n     AC@T\n//\n" },
+    { eslSQFILE_UNIPROT, TRUE,   8, "ID   SEQ1_HUMAN              Reviewed;          14 AA.\nAC   P00001;\nDE   RecName: Full=One;\nOX   NCBI_TaxID=9606;\n"
+                             "SQ   SEQUENCE   14 AA;  1400 MW;  0000000000000000 CRC64;\n     ACGTACGTAC ACGT\n//\n"
+                             "ID   SEQ2_HUMAN              Bogus;             14 AA.\nAC   P00002;\n" },                     // bad ID line data class
+    { eslSQFILE_GENBANK, TRUE,  13, "LOCUS       SEQ1                      14 bp    DNA     linear   UNC 01-JAN-2000\nDEFINITION  seq one\n"
+                             "FEATURES             Location/Qualifiers\n     source          1..14\n                     /db_xref=\"taxon:9606\"\n"
+                             "ORIGIN\n        1 acgtacgtac acgt\n//\n"
+                             "LOCUS       SEQ2                      14 bp    DNA     linear   UNC 01-JAN-2000\nDEFINITION  seq two\n"
+                             "ORIGIN\n        1 acgtacgtac\n       11 ac@t\n//\n" },
+    { eslSQFILE_GENBANK, TRUE,  10, "LOCUS       SEQ1                      14 bp    DNA     linear   UNC 01-JAN-2000\nDEFINITION  seq one\n"
+                             "ORIGIN\n        1 acgtacgtac acgt\n//\n"
+                             "LOCUS       SEQ2                      14 bp    DNA     linear   UNC 01-JAN-2000\nDEFINITION  seq two\n"
+                             "FEATURES             Location/Qualifiers\n     source          1..14\n"
+                             "                     /db_xref=\"taxon:99999999999\"\n"                                            // taxid too large
+                             "ORIGIN\n        1 acgtacgtac acgt\n//\n" },
+    { eslSQFILE_DDBJ,    FALSE, 10, "LOCUS       SEQ1                      14 bp    DNA     linear   UNC 01-JAN-2000\nDEFINITION  seq one\n"
+                             "ORIGIN\n        1 acgtacgtac acgt\n//\n"
+                             "LOCUS       SEQ2                      14 bp    DNA     linear   UNC 01-JAN-2000\nDEFINITION  seq two\n"
+                             "ORIGIN\n        1 acgtacgtac\n       11 ac@t\n//\n" },
+  };
+  int ntests = sizeof(test) / sizeof(test[0]);
+
+  for (i = 0; i < ntests; i++)
+    for (dos = 0; dos < 2; dos++)
+      for (mode = 0; mode < 6; mode++)    // 0 = Read(); 1 = ReadInfo(); 2 = ReadWindow(); 3 = autodetect format, Read(); 4 = autodetect, GuessAlphabet(), Read(); 5 = ReadBlock(), windowed
+        {
+          if ((mode == 3 || mode == 4) && ! test[i].guessable) continue;
+          snprintf(msg, 256, "sqfile linenumbers unit test failed (%s, test %d, %s, mode %d)", esl_sqfile_DecodeFormat(test[i].fmt), i, (dos ? "\\r\\n" : "\\n"), mode);
+          write_test_file(tmpfile, test[i].data, dos);
+
+          if (mode == 5) status = esl_sqfile_OpenDigital(abc, tmpfile, test[i].fmt, NULL, &sqfp);                // ReadBlock()'s windowed mode needs digital DNA
+          else           status = esl_sqfile_Open(tmpfile, ((mode == 3 || mode == 4) ? eslSQFILE_UNKNOWN : test[i].fmt), NULL, &sqfp);
+          if (status != eslOK) esl_fatal(msg);
+          if ((mode == 3 || mode == 4) && sqfp->format != test[i].fmt) esl_fatal(msg);
+          sq     = esl_sq_Create();
+          status = eslOK;
+          if (mode == 4) status = esl_sqfile_GuessAlphabet(sqfp, &alphatype);   // may fail with the format error itself, if it's in the 1st record
+          if (status == eslOK || status == eslENOALPHABET)
+            {
+              switch (mode) {
+              case 0: case 3:
+              case 4:         while ((status = esl_sqfile_Read    (sqfp, sq)) == eslOK) esl_sq_Reuse(sq); break;
+              case 1:         while ((status = esl_sqfile_ReadInfo(sqfp, sq)) == eslOK) esl_sq_Reuse(sq); break;
+              case 2:         while ((status = esl_sqfile_ReadWindow(sqfp, 0, 3, sq)) == eslOK || status == eslEOD)
+                                if (status == eslEOD) esl_sq_Reuse(sq);
+                              break;
+              case 5:         blk = esl_sq_CreateDigitalBlock(10, abc);
+                              while ((status = esl_sqfile_ReadBlock(sqfp, blk, 5, 10, FALSE, TRUE)) == eslOK) ;
+                              esl_sq_DestroyBlock(blk);
+                              break;
+              }
+            }
+          snprintf(prefix, 32, "Line %d: ", test[i].expected_line);
+          if (status           != eslEFORMAT)                       esl_fatal(msg);
+          if (sqfp->linenumber != test[i].expected_line)            esl_fatal(msg);
+          if (strncmp(sqfp->errbuf, prefix, strlen(prefix))  != 0) esl_fatal(msg);
+
+          esl_sq_Destroy(sq);
+          esl_sqfile_Close(sqfp);
+          remove(tmpfile);
+        }
+
+  /* Test 0 (FASTA) and test 4 (EMBL), where the 2nd record has a bad residue:
+   * after reading the 1st record and positioning back to the start, the line number is right;
+   * after positioning to the 2nd record, the line number is unknown, and there's no "Line" prefix on messages.
+   */
+  for (i = 0; i <= 4; i += 4)
+    {
+      snprintf(msg, 256, "sqfile linenumbers unit test failed (%s, Position())", esl_sqfile_DecodeFormat(test[i].fmt));
+      write_test_file(tmpfile, test[i].data, FALSE);
+      if (esl_sqfile_Open(tmpfile, test[i].fmt, NULL, &sqfp) != eslOK) esl_fatal(msg);
+      sq = esl_sq_Create();
+      if (esl_sqfile_Read(sqfp, sq)        != eslOK)                 esl_fatal(msg);
+      if (esl_sqfile_Position(sqfp, 0)     != eslOK)                 esl_fatal(msg);
+      esl_sq_Reuse(sq);
+      while ((status = esl_sqfile_Read(sqfp, sq)) == eslOK) esl_sq_Reuse(sq);
+      if (status                           != eslEFORMAT)            esl_fatal(msg);
+      if (sqfp->linenumber                 != test[i].expected_line) esl_fatal(msg);
+      esl_sq_Reuse(sq);
+
+      if (esl_sqfile_Position(sqfp, (off_t) (strstr(test[i].data + 1, (i == 0 ? ">seq2" : "ID   SEQ2")) - test[i].data)) != eslOK) esl_fatal(msg);
+      if (esl_sqfile_Read(sqfp, sq)         != eslEFORMAT) esl_fatal(msg);
+      if (sqfp->linenumber                  != -1)         esl_fatal(msg);
+      if (strncmp(sqfp->errbuf, "Line", 4)  == 0)          esl_fatal(msg);
+      esl_sq_Destroy(sq);
+      esl_sqfile_Close(sqfp);
+      remove(tmpfile);
+    }
+
+  /* After reading the reverse strand of seq1 with ReadWindow(), the line number of seq2 is right. */
+  strcpy(msg, "sqfile linenumbers unit test failed (reverse strand)");
+  write_test_file(tmpfile, ">seq1\nACGTACGTAC\nACGT\n>seq2\nACGTACGTAC\nAC@T\n", FALSE);
+  if (esl_sqfile_OpenDigital(abc, tmpfile, eslSQFILE_FASTA, NULL, &sqfp) != eslOK) esl_fatal(msg);
+  sq = esl_sq_CreateDigital(abc);
+  do { status = esl_sqfile_ReadWindow(sqfp, 0,  5, sq); } while (status == eslOK);   // seq1, forward
+  if (status != eslEOD) esl_fatal(msg);
+  do { status = esl_sqfile_ReadWindow(sqfp, 0, -5, sq); } while (status == eslOK);   // seq1, reverse
+  if (status != eslEOD) esl_fatal(msg);
+  esl_sq_Reuse(sq);
+  if (esl_sqfile_Read(sqfp, sq) != eslEFORMAT) esl_fatal(msg);
+  if (sqfp->linenumber          != 6)          esl_fatal(msg);
+  esl_sq_Destroy(sq);
+  esl_sqfile_Close(sqfp);
+  remove(tmpfile);
 }
 
 
@@ -5459,6 +5703,10 @@ utest_daemon(void)
  * The EMBL and GenBank/DDBJ entries also have a taxon db_xref in a
  * source feature, to test that their parsers set <sq->tax_id>.
  * (UniProt taxids are tested in utest_uniprot().)
+ *
+ * Each entry is parsed with \n and with \r\n line endings. The
+ * GenBank parser used to keep the \r of a \r\n VERSION line in the
+ * accession.
  */
 static void
 utest_parse(ESL_ALPHABET *abc)
@@ -5474,11 +5722,15 @@ utest_parse(ESL_ALPHABET *abc)
   int32_t  taxid;                // expected taxid: from FT source in EMBL, FEATURES source in GenBank, else -1
   char    *desc      = NULL;
   char    *buf       = NULL;
+  char    *crlf      = NULL;     // <buf> with \r\n line endings
+  char    *pbuf      = NULL;     // ptr to <buf> or <crlf>
+  char    *s         = NULL;
+  char    *p         = NULL;
   char     empty[]   = "";
   ESL_SQ  *sq        = esl_sq_CreateDigital(abc);
   ESL_DSQ *dsq       = NULL;
   int      bufsize;
-  int      f, d;
+  int      f, d, dos;
 
   if (esl_dsq_Build(abc, seq, &dsq) != eslOK) esl_fatal("failed to digitize test seq");
 
@@ -5492,8 +5744,6 @@ utest_parse(ESL_ALPHABET *abc)
             memset(desc, 'x', dlen[d]);
             desc[dlen[d]] = '\0';
           }
-          snprintf(msg, 256, "sqfile parse unit test failed (%s, %d-char description)", esl_sqfile_DecodeFormat(fmt[f]), (int) strlen(desc));
-
           bufsize = strlen(desc) + 512;
           if ((buf = malloc(sizeof(char) * bufsize)) == NULL) esl_fatal("malloc failed");
           expname = name;
@@ -5549,15 +5799,26 @@ utest_parse(ESL_ALPHABET *abc)
             break;
           }
 
-          if (esl_sqfile_Parse(buf, strlen(buf), sq, fmt[f])        != eslOK) esl_fatal(msg);
-          if (strcmp(sq->name, expname)                             != 0)     esl_fatal(msg);
-          if (strcmp(sq->acc,  acc)                                 != 0)     esl_fatal(msg);
-          if (strcmp(sq->desc, desc)                                != 0)     esl_fatal(msg);
-          if (sq->tax_id                                            != taxid) esl_fatal(msg);
-          if (sq->L                                != (int64_t) strlen(seq))  esl_fatal(msg);
-          if (memcmp(sq->dsq, dsq, sizeof(ESL_DSQ) * (sq->L+2))     != 0)     esl_fatal(msg);
-          esl_sq_Reuse(sq);
+          if ((crlf = malloc(sizeof(char) * (2*strlen(buf)+1))) == NULL) esl_fatal("malloc failed");
+          for (s = buf, p = crlf; *s; s++) { if (*s == '\n') *p++ = '\r'; *p++ = *s; }
+          *p = '\0';
 
+          for (dos = 0; dos < 2; dos++)
+            {
+              snprintf(msg, 256, "sqfile parse unit test failed (%s, %d-char description, %s)", esl_sqfile_DecodeFormat(fmt[f]), (int) strlen(desc), (dos ? "\\r\\n" : "\\n"));
+              pbuf = (dos ? crlf : buf);
+
+              if (esl_sqfile_Parse(pbuf, strlen(pbuf), sq, fmt[f])      != eslOK) esl_fatal(msg);
+              if (strcmp(sq->name, expname)                             != 0)     esl_fatal(msg);
+              if (strcmp(sq->acc,  acc)                                 != 0)     esl_fatal(msg);
+              if (strcmp(sq->desc, desc)                                != 0)     esl_fatal(msg);
+              if (sq->tax_id                                            != taxid) esl_fatal(msg);
+              if (sq->L                                != (int64_t) strlen(seq))  esl_fatal(msg);
+              if (memcmp(sq->dsq, dsq, sizeof(ESL_DSQ) * (sq->L+2))     != 0)     esl_fatal(msg);
+              esl_sq_Reuse(sq);
+            }
+
+          free(crlf);
           free(buf);
           free(desc);
         }
@@ -5822,6 +6083,7 @@ utest_uniprot(void)
   FILE       *fp   = NULL;
   ESL_SQFILE *sqfp = NULL;
   ESL_SQ     *sq   = esl_sq_Create();
+  int64_t     wlen;
   int         i, f;
   int         status;
   char       *dat  =
@@ -5906,7 +6168,6 @@ utest_uniprot(void)
     "     ACDEFGHIKL MNPQRSTVWY\n"
     "//\n";
   int   expect_taxid[6] = { 648235, 50465, 1931, 1217068, -1, -1 };
-  int64_t wlen;
   char *expect[6][2] = {
     { "sp|P99991|TEST1_MUMIP",  "Test protein 1 (Fragment) OS=Murine minute virus (strain MVM prototype) OX=648235 GN=tstA PE=1 SV=3" },
     { "tr|Q99993|Q99993_CARPT", "Test protein 2 (Fragments) OS=Cardamine pratensis OX=50465 GN=tst_0002 PE=3 SV=1" },
@@ -6106,6 +6367,7 @@ main(int argc, char **argv)
   utest_long_first_line(abc);
   utest_parse          (abc);
   utest_daemon();
+  utest_linenumbers(abc);
   utest_open_stream    (r, abc, sqarr, N);
   utest_open_stream_errors();
   utest_uniprot();

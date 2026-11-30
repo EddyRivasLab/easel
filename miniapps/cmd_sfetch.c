@@ -219,8 +219,8 @@ onefetch(FILE *ofp, ESL_SQFILE *sqfp, char *key, ESL_SQ **ret_sq)
 static int
 key_matches(const char *key, const ESL_SQ *sq)
 {
-  const char *id;   // points to the | before <id>
-  const char *acc;  // points to the | before <acc>
+  const char *id  = NULL;   // points to the | before <id>
+  const char *acc = NULL;   // points to the | before <acc>
 
   if (strcmp(key, sq->name) == 0 || strcmp(key, sq->acc) == 0) return TRUE;
 

@@ -1,8 +1,4 @@
 /* sqfile: unaligned sequence file i/o.
- * 
- * To do: 
- *   :: Write tests for bad format detection, making sure that
- *      linenumber report is correct.
  */
 #ifndef eslSQFILE_INCLUDED
 #define eslSQFILE_INCLUDED
