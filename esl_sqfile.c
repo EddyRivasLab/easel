@@ -3052,7 +3052,7 @@ loadbuf(ESL_SQFILE *sqfp)
         }
       if (status != eslEOF) {
         n = nlp - (sqfp->mem + sqfp->mpos) + 1; /* inclusive of \n */
-        if (sqfp->nc + n + 1 > sqfp->balloc) {
+        while (sqfp->nc + n + 1 > sqfp->balloc) { /* +1: it'll hold the terminal \0 */
           ESL_RALLOC(sqfp->buf, tmp, sizeof(char) * (sqfp->balloc + eslSQFILE_READBUFSIZE));
           sqfp->balloc += eslSQFILE_READBUFSIZE;
         }
@@ -4869,6 +4869,101 @@ utest_guess_empty_seq()
 }
 
 
+/* utest_long_first_line()
+ *
+ * Reads one-sequence files whose first line is just shorter than,
+ * exactly, or just longer than one or two input blocks
+ * (eslSQFILE_READBUFSIZE), counting its newline. The first line goes
+ * through the line-based branch of loadbuf() when the format is being
+ * guessed, and when the format is a line-based one (EMBL, GenBank).
+ * loadbuf() used to grow <sqfp->buf> only once after it found the
+ * newline, so a first line of exactly eslSQFILE_READBUFSIZE bytes left
+ * no room for the terminal \0, and it wrote one byte past the end of
+ * the buffer [Easel issue #86].
+ *
+ * That overflow is silent in a normal build. This test catches it only
+ * when Easel is built with --enable-asan (or run under valgrind).
+ */
+static void
+utest_long_first_line(ESL_ALPHABET *abc)
+{
+  char        msg[256];
+  int         fmt[3]  = { eslSQFILE_FASTA, eslSQFILE_EMBL, eslSQFILE_GENBANK };
+  int         tlen[6] = {   eslSQFILE_READBUFSIZE-1,   eslSQFILE_READBUFSIZE,   eslSQFILE_READBUFSIZE+1,
+                          2*eslSQFILE_READBUFSIZE-1, 2*eslSQFILE_READBUFSIZE, 2*eslSQFILE_READBUFSIZE+1 };
+  char       *name    = "longline";
+  char       *seq     = "ACGTACGT";
+  char       *pad     = NULL;
+  char        tmpfile[32];
+  FILE       *fp      = NULL;
+  ESL_SQFILE *sqfp    = NULL;
+  ESL_SQ     *sq      = esl_sq_CreateDigital(abc);
+  ESL_DSQ    *dsq     = NULL;
+  int         npad    = 0;
+  int         f, t, do_guess;
+
+  if ((pad = malloc(sizeof(char) * (2*eslSQFILE_READBUFSIZE+2))) == NULL) esl_fatal("malloc failed");
+  memset(pad, 'x', 2*eslSQFILE_READBUFSIZE+1);
+  pad[2*eslSQFILE_READBUFSIZE+1] = '\0';
+  if (esl_dsq_Build(abc, seq, &dsq) != eslOK) esl_fatal("failed to digitize test seq");
+
+  for (f = 0; f < 3; f++)
+    for (t = 0; t < 6; t++)
+      {
+        /* Write the file. Its first line is tlen[t] bytes including \n: a header with <name>, padded with x's. */
+        strcpy(tmpfile, "esltmpXXXXXX");
+        if (esl_tmpfile_named(tmpfile, &fp) != eslOK) esl_fatal("failed to make tmpfile");
+        switch (fmt[f]) {
+        case eslSQFILE_FASTA:
+          npad = tlen[t] - (int) strlen(">longline \n");
+          fprintf(fp, ">%s %.*s\n", name, npad, pad);
+          fprintf(fp, "%s\n", seq);
+          break;
+        case eslSQFILE_EMBL:
+          npad = tlen[t] - (int) strlen("ID   longline; \n");
+          fprintf(fp, "ID   %s; %.*s\n", name, npad, pad);
+          fprintf(fp, "SQ   Sequence 8 BP;\n");
+          fprintf(fp, "     acgtacgt                                                           8\n");
+          fprintf(fp, "//\n");
+          break;
+        case eslSQFILE_GENBANK:
+          npad = tlen[t] - (int) strlen("LOCUS       longline \n");
+          fprintf(fp, "LOCUS       %s %.*s\n", name, npad, pad);
+          fprintf(fp, "ORIGIN\n");
+          fprintf(fp, "        1 acgtacgt\n");
+          fprintf(fp, "//\n");
+          break;
+        }
+        fclose(fp);
+
+        /* Read it back, with the format asserted, then guessed. */
+        for (do_guess = 0; do_guess < 2; do_guess++)
+          {
+            snprintf(msg, 256, "sqfile long_first_line unit test failed (%s %s, %d-byte first line)",
+                     do_guess ? "guessed" : "asserted", esl_sqfile_DecodeFormat(fmt[f]), tlen[t]);
+
+            if (esl_sqfile_Open(tmpfile, do_guess ? eslSQFILE_UNKNOWN : fmt[f], NULL, &sqfp) != eslOK) esl_fatal(msg);
+            if (sqfp->format != fmt[f])                                       esl_fatal(msg);
+            if (esl_sqfile_SetDigital(sqfp, abc)                   != eslOK)  esl_fatal(msg);
+            if (esl_sqfile_Read(sqfp, sq)                          != eslOK)  esl_fatal(msg);
+            if (strcmp(sq->name, name)                             != 0)      esl_fatal(msg);
+            if (sq->L                                != (int64_t) strlen(seq)) esl_fatal(msg);
+            if (memcmp(sq->dsq, dsq, sizeof(ESL_DSQ) * (sq->L+2))  != 0)      esl_fatal(msg);
+            if (fmt[f] == eslSQFILE_FASTA && strlen(sq->desc) != (size_t) npad) esl_fatal(msg);
+            esl_sq_Reuse(sq);
+            if (esl_sqfile_Read(sqfp, sq)                          != eslEOF) esl_fatal(msg);
+            esl_sq_Reuse(sq);
+            esl_sqfile_Close(sqfp);
+          }
+        remove(tmpfile);
+      }
+
+  free(pad);
+  free(dsq);
+  esl_sq_Destroy(sq);
+}
+
+
 /* utest_open_stream()
  *
  * Tests esl_sqfile_OpenStream(), and format autodetection of both
@@ -5189,6 +5284,7 @@ main(int argc, char **argv)
   utest_subseq_geometry();
   utest_write          (abc, sqarr, N, eslMSAFILE_STOCKHOLM);
   utest_guess_empty_seq();
+  utest_long_first_line(abc);
   utest_open_stream    (r, abc, sqarr, N);
   utest_open_stream_errors();
 
