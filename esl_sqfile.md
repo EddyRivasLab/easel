@@ -123,12 +123,6 @@ Additionally, there is a code `eslSQFILE_UNKNOWN`. It
 tells `esl_sqfile_Open()` to perform format
 autodetection.
 
-There are some other formats as well, which we don't advertise
-because they're less well supported.
-
-Input files can have Unix (`\n`) or Windows (`\r\n`) line endings.
-Old Mac OS line endings (`\r` alone) aren't supported.
-
 ## UniProtKB names and descriptions
 
 UniProtKB .dat flatfiles are a specific EMBL flatfile format. The

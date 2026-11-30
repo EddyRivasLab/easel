@@ -53,10 +53,6 @@ Several biosequence file formats are accepted as input. By default, we
 autodetect the format.
 
 .PP
-Input files can have Unix (\en) or Windows (\er\en) line endings.
-Old Mac OS line endings (\er alone) aren't supported.
-
-.PP
 Accepted unaligned sequence formats are:
 .BR FASTA ,
 .BR UniProt " (UniProtKB .dat flatfiles: Swiss-Prot and TrEMBL)",

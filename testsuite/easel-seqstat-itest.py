@@ -56,6 +56,16 @@ r = esl_itest.run_piped(f'cat {srcdir}/testsuite/example-genbank.gb', f'{easel} 
 if m := re.search(r'^Format:\s+GenBank', r.stdout, flags=re.MULTILINE) == None: esl_itest.fail()
 if m := re.search(r'^Total # residues:\s+72210', r.stdout, flags=re.MULTILINE) == None: esl_itest.fail()
 
+# FASTA comment lines (here, FAIR Header Reference metadata) before the first record are skipped:
+# in a file without a suffix, so format autodetection has to peek at it, and on stdin.
+with open(f'{srcdir}/testsuite/example-uniprot.fa') as f_in, open(f'{tmppfx}.fhr', 'w') as f_out:
+    f_out.write(';~schema: https://w3id.org/fair-bioheaders/fhr/v0.4.0\n;~genome: example\n')
+    f_out.write(f_in.read())
+r = esl_itest.run(f'{easel} seqstat {tmppfx}.fhr')
+if re.search(r'^Format:\s+FASTA(?s:.+)^Number of sequences:\s+4\n^Total # residues:\s+1293', r.stdout, flags=re.MULTILINE) is None: esl_itest.fail()
+r = esl_itest.run_piped(f'cat {tmppfx}.fhr', f'{easel} seqstat -')
+if re.search(r'^Format:\s+FASTA(?s:.+)^Number of sequences:\s+4\n^Total # residues:\s+1293', r.stdout, flags=re.MULTILINE) is None: esl_itest.fail()
+
 # stdin pipe, with format asserted, for both unaligned and MSA formats
 r = esl_itest.run_piped(f'cat {srcdir}/testsuite/example-uniprot.dat', f'{easel} seqstat --informat uniprot -')
 if m := re.search(r'^Total # residues:\s+1293', r.stdout, flags=re.MULTILINE) == None: esl_itest.fail()

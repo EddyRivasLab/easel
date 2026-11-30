@@ -645,11 +645,12 @@ sqfile_configure(ESL_SQFILE *sqfp)
  * in FASTA format; <*.gb> is assumed to be in GenBank format.
  *            
  * If that fails, we attempt to guess based on peeking at the first
- * nonblank (and noncomment) line of <filename>. If the line starts
- * with $>$, we assume FASTA format; if the line starts with <ID>, we
- * assume UniProt format if the line ends with a length in AA, else EMBL
- * format; if the line starts with <LOCUS> or it contains
- * the string <Genetic Sequence Data Bank> we assume GenBank format.
+ * nonblank and noncomment line of <filename>. If the line starts with
+ * $>$ (possibly preceded by ; comment lines) we assume FASTA format;
+ * if the line starts with <ID>, we assume UniProt format if the line
+ * ends with a length in AA, else EMBL format; if the line starts with
+ * <LOCUS> or it contains the string <Genetic Sequence Data Bank> we
+ * assume GenBank format.
  *            
  * If that fails, it may be an MSA file. esl_sqfile and esl_msafile
  * currently use different input buffer implementations (esl_msafile
@@ -3652,10 +3653,13 @@ inmap_fasta(ESL_SQFILE *sqfp, const ESL_DSQ *abc_inmap)
  * sqfp->buf[sqfp->bpos] is sitting at the start of a FASTA record, or
  * at a space before it (in which case we'll advance, skipping whitespace,
  * until a > is reached).
+ *
+ * Any lines before the first sequence record that start with ; are
+ * skipped too. Bill Pearson's original FASTA format allowed leading
+ * comments, and now they're coming back in vogue, as requested by the
+ * FAIR Header Reference (FHR) standard for storing metadata in FASTA.
+ *
  * Parse the header line, storing name and description in <sq>.
- * 
- * The header line ends in \n or \r\n. An old Mac \r-only line
- * ending is a format error.
  *
  * On success, returns <eslOK> and:
  *    sq->name contains sequence name (and may have been reallocated, changing sq->nalloc)
@@ -3681,8 +3685,16 @@ header_fasta(ESL_SQFILE *sqfp, ESL_SQ *sq)
   /* make sure there are characters in the buffer */
   if (sqfp->nc == sqfp->bpos && (status = loadbuf(sqfp)) != eslOK) return status;
 
+  /* Skip space (including \n), and comment lines starting with ;. A
+   * comment line is skipped up to its \n, which is then skipped as
+   * space (and counted by nextchar()).
+   */
   c =  sqfp->buf[sqfp->bpos];
-  while (status == eslOK && isspace(c)) status = nextchar(sqfp, &c); /* skip space (including \n) */
+  while (status == eslOK && (isspace(c) || c == ';'))
+    {
+      if (c == ';') { while (status == eslOK && c != '\n') status = nextchar(sqfp, &c); }
+      else          status = nextchar(sqfp, &c);
+    }
 
   if (status == eslEOF) return eslEOF;
 
@@ -5491,6 +5503,24 @@ write_test_file(char *tmpfile, const char *data, int dos)
   fclose(fp);
 }
 
+/* test_file_offset()
+ *
+ * Return the offset, in the file that write_test_file() writes from
+ * <data> (with \r\n line endings if <dos> is TRUE), of the first
+ * occurrence of <substr> in <data>.
+ */
+static int64_t
+test_file_offset(const char *data, const char *substr, int dos)
+{
+  const char *p   = strstr(data, substr);
+  const char *s   = NULL;
+  int64_t     off = 0;
+
+  if (p == NULL) esl_fatal("test_file_offset(): <substr> not found in <data>");
+  for (s = data; s < p; s++) off += ((dos && *s == '\n') ? 2 : 1);
+  return off;
+}
+
 
 /* utest_daemon()
  *
@@ -5593,27 +5623,114 @@ utest_lone_cr(void)
 }
 
 
+/* utest_fasta_comments()
+ *
+ * Lines starting with ; before the first record of a FASTA file are
+ * comments, which format autodetection and the FASTA parser skip.
+ *
+ * Adapted from the test proposed in Easel PR #84 by <adamjohnwright>.
+ */
+static void
+utest_fasta_comments(ESL_ALPHABET *abc)
+{
+  char        msg[256];
+  char        tmpfile[32];
+  char        longcomment[2*eslSQFILE_READBUFSIZE+8];
+  char       *data = NULL;
+  ESL_SQFILE *sqfp = NULL;
+  ESL_SQ     *sq   = NULL;
+  int64_t     roff1, roff2;
+  int         dos, do_long, do_digital, do_guess;
+  int         status;
+
+  memset(longcomment, 'x', sizeof(longcomment)-1);   // a comment line that crosses input buffer boundaries
+  longcomment[0]                     = ';';
+  longcomment[sizeof(longcomment)-1] = '\0';
+
+  for (dos = 0; dos < 2; dos++)
+    for (do_long = 0; do_long < 2; do_long++)
+      for (do_digital = 0; do_digital < 2; do_digital++)
+        for (do_guess = 0; do_guess < 2; do_guess++)
+          {
+            snprintf(msg, 256, "sqfile fasta_comments unit test failed (%s, %s comment, %s mode, %s format)",
+                     (dos ? "\\r\\n" : "\\n"), (do_long ? "long" : "short"), (do_digital ? "digital" : "text"), (do_guess ? "autodetected" : "given"));
+            if (esl_sprintf(&data, ";comment\n;\n\n%s%s;~key: value\n>seq1 first\nACGT\nAC\n>seq2\nGGGG\n",
+                            (do_long ? longcomment : ""), (do_long ? "\n" : "")) != eslOK) esl_fatal(msg);
+            write_test_file(tmpfile, data, dos);
+            roff1 = test_file_offset(data, ">seq1", dos);
+            roff2 = test_file_offset(data, ">seq2", dos);
+
+            if (do_digital) status = esl_sqfile_OpenDigital(abc, tmpfile, (do_guess ? eslSQFILE_UNKNOWN : eslSQFILE_FASTA), NULL, &sqfp);
+            else            status = esl_sqfile_Open       (     tmpfile, (do_guess ? eslSQFILE_UNKNOWN : eslSQFILE_FASTA), NULL, &sqfp);
+            if (status       != eslOK)           esl_fatal(msg);
+            if (sqfp->format != eslSQFILE_FASTA) esl_fatal(msg);
+            sq = (do_digital ? esl_sq_CreateDigital(abc) : esl_sq_Create());
+
+            if (esl_sqfile_Read(sqfp, sq)   != eslOK)  esl_fatal(msg);
+            if (strcmp(sq->name, "seq1")    != 0)      esl_fatal(msg);
+            if (strcmp(sq->desc, "first")   != 0)      esl_fatal(msg);
+            if (sq->n                       != 6)      esl_fatal(msg);
+            if (sq->roff                    != roff1)  esl_fatal(msg);
+            if (! do_digital && strcmp(sq->seq, "ACGTAC") != 0) esl_fatal(msg);
+            esl_sq_Reuse(sq);
+
+            if (esl_sqfile_Read(sqfp, sq)   != eslOK)  esl_fatal(msg);
+            if (strcmp(sq->name, "seq2")    != 0)      esl_fatal(msg);
+            if (sq->n                       != 4)      esl_fatal(msg);
+            if (sq->roff                    != roff2)  esl_fatal(msg);
+            esl_sq_Reuse(sq);
+
+            if (esl_sqfile_Read(sqfp, sq)   != eslEOF) esl_fatal(msg);
+            esl_sq_Reuse(sq);
+
+            /* reposition to the first record, then to the start of the file */
+            if (esl_sqfile_Position(sqfp, roff1) != eslOK) esl_fatal(msg);
+            if (esl_sqfile_Read(sqfp, sq)        != eslOK) esl_fatal(msg);
+            if (strcmp(sq->name, "seq1")         != 0)     esl_fatal(msg);
+            esl_sq_Reuse(sq);
+            if (esl_sqfile_Position(sqfp, 0)     != eslOK) esl_fatal(msg);
+            if (esl_sqfile_Read(sqfp, sq)        != eslOK) esl_fatal(msg);
+            if (strcmp(sq->name, "seq1")         != 0)     esl_fatal(msg);
+            if (sq->roff                         != roff1) esl_fatal(msg);
+
+            esl_sq_Destroy(sq);
+            esl_sqfile_Close(sqfp);
+            remove(tmpfile);
+            free(data);
+            data = NULL;
+          }
+
+  /* A file of only comments (here, with no \n at the end) has no sequences:
+   * format autodetection fails, and the FASTA parser finds no records.
+   */
+  strcpy(msg, "sqfile fasta_comments unit test failed (comments only)");
+  write_test_file(tmpfile, ";comment\n;another", FALSE);
+  if (esl_sqfile_Open(tmpfile, eslSQFILE_UNKNOWN, NULL, &sqfp) != eslEFORMAT) esl_fatal(msg);
+  if (esl_sqfile_Open(tmpfile, eslSQFILE_FASTA,   NULL, &sqfp) != eslOK)      esl_fatal(msg);
+  sq = esl_sq_Create();
+  if (esl_sqfile_Read(sqfp, sq)                                != eslEOF)     esl_fatal(msg);
+  esl_sq_Destroy(sq);
+  esl_sqfile_Close(sqfp);
+  remove(tmpfile);
+
+  /* After the first record, a ; line is not a comment; ; is an illegal sequence character */
+  strcpy(msg, "sqfile fasta_comments unit test failed (; after first record)");
+  write_test_file(tmpfile, ";comment\n>seq1\nACGT\n;not a comment\n>seq2\nGGGG\n", FALSE);
+  if (esl_sqfile_Open(tmpfile, eslSQFILE_FASTA, NULL, &sqfp)   != eslOK)      esl_fatal(msg);
+  sq = esl_sq_Create();
+  if (esl_sqfile_Read(sqfp, sq)                                != eslEFORMAT) esl_fatal(msg);
+  if (strstr(sqfp->errbuf, "illegal character ;")             == NULL)       esl_fatal(msg);
+  esl_sq_Destroy(sq);
+  esl_sqfile_Close(sqfp);
+  remove(tmpfile);
+}
+
+
 /* utest_linenumbers()
  *
- * Parse errors report the correct line number, in each unaligned
- * format, through each way of reading: esl_sqfile_Read(), _ReadInfo(),
- * _ReadWindow() (with a small window), after format autodetection
- * with and without esl_sqfile_GuessAlphabet() (both rewind the
- * input), and _ReadBlock() in its windowed <long_target> mode. Each test
- * file is tested with both \n and \r\n line endings. The test files
- * have blank lines where formats allow them.
+ * Check that parse errors correctly report the line number where
+ * the parse failure occurred.
  *
- * Also: after esl_sqfile_Position() back to the start of the file,
- * line numbers are right again; after _Position() to a nonzero
- * offset, the line number is unknown (-1), and error messages omit
- * the "Line <n>: " prefix; and after reading a reverse strand with
- * _ReadWindow(), the line number is restored correctly when reading
- * continues.
- *
- * The line-based parsers (EMBL, UniProt, GenBank) used to report
- * every error at "Line 1"; FASTA didn't count blank lines before or
- * after a header line; hmmpgmd didn't count its # header line; daemon
- * didn't count its // lines.
  */
 static void
 utest_linenumbers(ESL_ALPHABET *abc)
@@ -5667,6 +5784,8 @@ utest_linenumbers(ESL_ALPHABET *abc)
                              "ORIGIN\n        1 acgtacgtac acgt\n//\n"
                              "LOCUS       SEQ2                      14 bp    DNA     linear   UNC 01-JAN-2000\nDEFINITION  seq two\n"
                              "ORIGIN\n        1 acgtacgtac\n       11 ac@t\n//\n" },
+    { eslSQFILE_FASTA,   TRUE,   7, ";~schema: x\n;~genome: y\n\n>seq1\nACGTACGTAC\n>seq2\nAC@T\n" },                          // bad residue, after comment lines
+    { eslSQFILE_FASTA,   FALSE,  3, ";comment\n;\nxseq1\nACGTACGTAC\n" },                                                     // bad header, after comment lines
   };
   int ntests = sizeof(test) / sizeof(test[0]);
 
@@ -5761,21 +5880,6 @@ utest_linenumbers(ESL_ALPHABET *abc)
  * short description, a description line of exactly one input block
  * (eslSQFILE_READBUFSIZE), and one more than three blocks long; and on
  * an empty buffer, which returns eslEOF.
- *
- * esl_sqfile_Parse() used to return eslEOF for every EMBL, UniProt,
- * GenBank, and DDBJ entry, because it didn't preload the first line
- * the way those header parsers expect. With that fixed, the long
- * description lines also exercise loadbuf()'s buffer growth on a
- * memory buffer, where a line can be any length; under --enable-asan
- * that catches the loadbuf() overflow of Easel issue #86 here too.
- *
- * The EMBL and GenBank/DDBJ entries also have a taxon db_xref in a
- * source feature, to test that their parsers set <sq->tax_id>.
- * (UniProt taxids are tested in utest_uniprot().)
- *
- * Each entry is parsed with \n and with \r\n line endings. The
- * GenBank parser used to keep the \r of a \r\n VERSION line in the
- * accession.
  */
 static void
 utest_parse(ESL_ALPHABET *abc)
@@ -6437,6 +6541,7 @@ main(int argc, char **argv)
   utest_parse          (abc);
   utest_daemon();
   utest_lone_cr();
+  utest_fasta_comments(abc);
   utest_linenumbers(abc);
   utest_open_stream    (r, abc, sqarr, N);
   utest_open_stream_errors();

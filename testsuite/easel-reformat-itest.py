@@ -68,6 +68,16 @@ for example in [ 'example-uniprot', 'example-uniprot2' ]:
 r  =  esl_itest.run(f'{builddir}/miniapps/easel reformat --informat embl fasta {srcdir}/testsuite/example-uniprot.dat')
 if not re.search(r'^>MNME_BEII9 B2IJQ3 RecName: Full=tRNA modification GTPase MnmE ', r.stdout, flags=re.MULTILINE): esl_itest.fail()
 
+# FASTA comment lines before the first record are skipped: reformatting a commented copy
+# of example-uniprot.fa reproduces example-uniprot.fa.
+with open(f'{srcdir}/testsuite/example-uniprot.fa') as f_in, open(f'{tmppfx}.fhr', 'w') as f_out:
+    f_out.write(';~schema: https://w3id.org/fair-bioheaders/fhr/v0.4.0\n;~genome: example\n')
+    f_out.write(f_in.read())
+r  =  esl_itest.run(f'{builddir}/miniapps/easel reformat -o {tmppfx}.fa fasta {tmppfx}.fhr')
+if not filecmp.cmp(f'{srcdir}/testsuite/example-uniprot.fa', f'{tmppfx}.fa', shallow=False): esl_itest.fail()
+os.remove(f'{tmppfx}.fa')
+os.remove(f'{tmppfx}.fhr')
+
 # Unaligned seqfile output format can only be FASTA (or hmmpgmd). Make sure we're handling that gracefully, not throwing exception.
 r  =  esl_itest.run(f'{builddir}/miniapps/easel reformat uniprot {srcdir}/testsuite/example-uniprot.fa', expect_success=False)
 if (m := re.match(r"Can't reformat to uniprot format", r.stderr)) is None: esl_itest.fail()
