@@ -1769,10 +1769,11 @@ esl_sqfile_ReadBlock(ESL_SQFILE *sqfp, ESL_SQ_BLOCK *sqBlock, int max_residues, 
  *            <format>.  The buffer must contain the entire sequence.
  *
  * Returns:   <eslOK> on success.
+ *            <eslEOF> if <buf> is empty.
+ *            <eslEFORMAT> if <buf> can't be parsed in this <format>.
  *
- * Throws:    <eslEMEM>  on allocation error.
- *            <eslEFORMAT>  on parsing error.
- *            <eslEINVAL> on unsupported format.
+ * Throws:    <eslEMEM>    on allocation error.
+ *            <eslEINVAL>  on unsupported format.
  */
 int
 esl_sqfile_Parse(char *buf, int size, ESL_SQ *sq, int format)
@@ -1813,6 +1814,12 @@ esl_sqfile_Parse(char *buf, int size, ESL_SQ *sq, int format)
   default:
     ESL_XEXCEPTION(eslEINVAL, "can't parse that format");
   }
+
+  /* Preload the first line (line-based EMBL, GenBank parsers) or the
+   * whole buffer (FASTA, daemon), as sqfile_configure() does when
+   * reading a file. The EMBL and GenBank header parsers expect this.
+   */
+  if ((status = loadbuf(&sqfp)) != eslOK) goto ERROR;   /* eslEOF: <buf> is empty */
 
   /* Main case: read next seq from sqfp's stream */
   if ((status = sqfp.parse_header(&sqfp, sq)) != eslOK) goto ERROR; /* EOF, EFORMAT */
@@ -4964,6 +4971,110 @@ utest_long_first_line(ESL_ALPHABET *abc)
 }
 
 
+/* utest_parse()
+ *
+ * esl_sqfile_Parse() on one entry in each format it supports, with a
+ * short description, a description line of exactly one input block
+ * (eslSQFILE_READBUFSIZE), and one more than three blocks long; and on
+ * an empty buffer, which returns eslEOF.
+ *
+ * esl_sqfile_Parse() used to return eslEOF for every EMBL, UniProt,
+ * GenBank, and DDBJ entry, because it didn't preload the first line
+ * the way those header parsers expect. With that fixed, the long
+ * description lines also exercise loadbuf()'s buffer growth on a
+ * memory buffer, where a line can be any length; under --enable-asan
+ * that catches the loadbuf() overflow of Easel issue #86 here too.
+ */
+static void
+utest_parse(ESL_ALPHABET *abc)
+{
+  char     msg[256];
+  int      fmt[6]    = { eslSQFILE_EMBL, eslSQFILE_UNIPROT, eslSQFILE_GENBANK, eslSQFILE_DDBJ, eslSQFILE_FASTA, eslSQFILE_DAEMON };
+  int      dlen[3]   = { 0, eslSQFILE_READBUFSIZE, 3*eslSQFILE_READBUFSIZE+7 };   // 0 = use <shortdesc>
+  char    *name      = "testseq";
+  char    *shortdesc = "a test sequence";
+  char    *seq       = "ACGTACGTACGT";
+  char    *acc       = NULL;     // expected accession: from AC line in EMBL, VERSION line in GenBank, none in FASTA
+  char    *desc      = NULL;
+  char    *buf       = NULL;
+  char     empty[]   = "";
+  ESL_SQ  *sq        = esl_sq_CreateDigital(abc);
+  ESL_DSQ *dsq       = NULL;
+  int      bufsize;
+  int      f, d;
+
+  if (esl_dsq_Build(abc, seq, &dsq) != eslOK) esl_fatal("failed to digitize test seq");
+
+  for (f = 0; f < 6; f++)
+    {
+      for (d = 0; d < 3; d++)
+        {
+          if (dlen[d] == 0) { if (esl_strdup(shortdesc, -1, &desc) != eslOK) esl_fatal("strdup failed"); }
+          else {
+            if ((desc = malloc(sizeof(char) * (dlen[d]+1))) == NULL) esl_fatal("malloc failed");
+            memset(desc, 'x', dlen[d]);
+            desc[dlen[d]] = '\0';
+          }
+          snprintf(msg, 256, "sqfile parse unit test failed (%s, %d-char description)", esl_sqfile_DecodeFormat(fmt[f]), (int) strlen(desc));
+
+          bufsize = strlen(desc) + 512;
+          if ((buf = malloc(sizeof(char) * bufsize)) == NULL) esl_fatal("malloc failed");
+          switch (fmt[f]) {
+          case eslSQFILE_EMBL:
+          case eslSQFILE_UNIPROT:
+            acc = "X06347";
+            snprintf(buf, bufsize,
+                     "ID   %s; SV 1; linear; DNA; STD; UNC; 12 BP.\n"
+                     "AC   %s;\n"
+                     "DE   %s\n"
+                     "SQ   Sequence 12 BP;\n"
+                     "     acgtacgtac gt                                                    12\n"
+                     "//\n", name, acc, desc);
+            break;
+          case eslSQFILE_GENBANK:
+          case eslSQFILE_DDBJ:
+            acc = "AB000001.1";
+            snprintf(buf, bufsize,
+                     "LOCUS       %s                   12 bp    DNA     linear   UNC 01-JAN-2000\n"
+                     "DEFINITION  %s\n"
+                     "ACCESSION   AB000001\n"
+                     "VERSION     %s\n"
+                     "ORIGIN\n"
+                     "        1 acgtacgtac gt\n"
+                     "//\n", name, desc, acc);
+            break;
+          case eslSQFILE_FASTA:
+            acc = "";
+            snprintf(buf, bufsize, ">%s %s\nACGTACGTAC\nGT\n", name, desc);
+            break;
+          case eslSQFILE_DAEMON:
+            acc = "";
+            snprintf(buf, bufsize, ">%s %s\nACGTACGTAC\nGT\n//\n", name, desc);
+            break;
+          }
+
+          if (esl_sqfile_Parse(buf, strlen(buf), sq, fmt[f])        != eslOK) esl_fatal(msg);
+          if (strcmp(sq->name, name)                                != 0)     esl_fatal(msg);
+          if (strcmp(sq->acc,  acc)                                 != 0)     esl_fatal(msg);
+          if (strcmp(sq->desc, desc)                                != 0)     esl_fatal(msg);
+          if (sq->L                                != (int64_t) strlen(seq))  esl_fatal(msg);
+          if (memcmp(sq->dsq, dsq, sizeof(ESL_DSQ) * (sq->L+2))     != 0)     esl_fatal(msg);
+          esl_sq_Reuse(sq);
+
+          free(buf);
+          free(desc);
+        }
+
+      snprintf(msg, 256, "sqfile parse unit test failed (%s, empty buffer)", esl_sqfile_DecodeFormat(fmt[f]));
+      if (esl_sqfile_Parse(empty, 0, sq, fmt[f]) != eslEOF) esl_fatal(msg);
+      esl_sq_Reuse(sq);
+    }
+
+  free(dsq);
+  esl_sq_Destroy(sq);
+}
+
+
 /* utest_open_stream()
  *
  * Tests esl_sqfile_OpenStream(), and format autodetection of both
@@ -5285,6 +5396,7 @@ main(int argc, char **argv)
   utest_write          (abc, sqarr, N, eslMSAFILE_STOCKHOLM);
   utest_guess_empty_seq();
   utest_long_first_line(abc);
+  utest_parse          (abc);
   utest_open_stream    (r, abc, sqarr, N);
   utest_open_stream_errors();
 
