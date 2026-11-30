@@ -21,7 +21,9 @@ import esl_itest
 files_used = [ 'testsuite/example-pfam.sto',        # Multi-MSA file. 3 randomly chosen DUFs. 
                'testsuite/example-stockholm.sto',   # Single MSA.     fn3
                'testsuite/example-uniprot.dat',     # UniProt data.   4 randomly chosen seqs.
-               'testsuite/example-uniprot.fa' ]     # Same UniProt data in FASTA format.
+               'testsuite/example-uniprot.fa',      # Same UniProt data in FASTA format.
+               'testsuite/example-uniprot2.dat',    # UniProt data.   16 seqs chosen to exercise header_uniprot() parsing rules; Swiss-Prot and TrEMBL
+               'testsuite/example-uniprot2.fa' ]    # Same UniProt data in UniProt's own FASTA format.
 
 progs_used = [ 'miniapps/easel' ]
 
@@ -55,6 +57,16 @@ r = esl_itest.run(f'{builddir}/miniapps/easel reformat -h')
 # Basic...
 r  =  esl_itest.run(f'{builddir}/miniapps/easel reformat fasta {srcdir}/testsuite/example-uniprot.fa')
 compare_composition(f'{srcdir}/testsuite/example-uniprot.fa', r.stdout, is_stdout=True)
+
+# UniProt .dat to FASTA reproduces UniProt's own FASTA files exactly, including their name/desc lines
+for example in [ 'example-uniprot', 'example-uniprot2' ]:
+    r  =  esl_itest.run(f'{builddir}/miniapps/easel reformat -o {tmppfx}.fa fasta {srcdir}/testsuite/{example}.dat')
+    if not filecmp.cmp(f'{srcdir}/testsuite/{example}.fa', f'{tmppfx}.fa', shallow=False): esl_itest.fail()
+    os.remove(f'{tmppfx}.fa')
+
+# ... but --informat embl parses a .dat file the old way, with name=<id>, acc=<acc>
+r  =  esl_itest.run(f'{builddir}/miniapps/easel reformat --informat embl fasta {srcdir}/testsuite/example-uniprot.dat')
+if not re.search(r'^>MNME_BEII9 B2IJQ3 RecName: Full=tRNA modification GTPase MnmE ', r.stdout, flags=re.MULTILINE): esl_itest.fail()
 
 # Unaligned seqfile output format can only be FASTA (or hmmpgmd). Make sure we're handling that gracefully, not throwing exception.
 r  =  esl_itest.run(f'{builddir}/miniapps/easel reformat uniprot {srcdir}/testsuite/example-uniprot.fa', expect_success=False)

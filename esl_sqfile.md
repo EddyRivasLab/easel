@@ -110,7 +110,7 @@ codes) include:
 | embl    | `eslSQFILE_EMBL`    | EMBL DNA database format        |
 | genbank | `eslSQFILE_GENBANK` | GenBank DNA database format     |
 | ddbj    | `eslSQFILE_DDBJ`    | DDBJ DNA database format        |
-| uniprot | `eslSQFILE_UNIPROT` | UniProt protein database format |
+| uniprot | `eslSQFILE_UNIPROT` | UniProtKB .dat flatfile format  |
 
 The above names, case-insensitive, are what a user uses to specify a
 format on a command line: i.e. `--informat fasta` or
@@ -125,6 +125,43 @@ autodetection.
 
 There are some other formats as well, which we don't advertise
 because they're less well supported.
+
+## UniProtKB names and descriptions
+
+UniProtKB .dat flatfiles are a specific EMBL flatfile format. The
+Easel `uniprot` format parser is specialized to construct sequence
+names and descriptions exactly as UniProtKB itself does when they
+convert flatfiles to FASTA format. One reason we do this is so that
+`easel reformat fasta` of a .dat file reproduces UniProtKB's own FASTA
+file. For example:
+
+```
+>sp|P16650|TGB1_PVSP Movement and silencing protein TGBp1 OS=Potato virus S (strain Peruvian) OX=12170 GN=ORF2 PE=3 SV=1
+```
+
+The name `sq->name` is constructed as `<db>|<acc>|<id>`. The accession
+field `sq->acc` is left empty. The description `sq->desc` is
+constructed exactly as the UniProtKB FASTA files are formatted,
+including species, taxonomy identifier, optional gene name, protein
+evidence code, and sequence variant number.
+
+`easel sindex` indexes this constructed name as its primary key.  This
+might be surprising behavior, given that this is not the actual `ID`
+of the sequence record. However, it also indexes `<acc>` and `<id>` as
+secondary keys for UniProt files, as its `-u` option does for UniProt
+FASTA files, so sequences can still be retrieved from UniProtKB flat
+files by their id or accession. Moreover, sequences identified in
+UniProtKB FASTA files can be retrieved from flat files without having
+to parse id or accession out of the `sp|P16650|TGB1_PVSP` name.
+
+If you don't want this specialized behavior, use `--informat embl`.
+The EMBL parser parses the common denominator of ENA DNA sequence and
+UniProtKB protein sequence files. It leaves the `ID`, `AC`, and `DE`
+information as it appears in the file.
+
+Autodetection detects UniProtKB files using the ID line: UniProtKB
+protein sequence database ID lines end in a sequence length in `AA.`,
+ENA DNA sequence database ID lines end in `BP.`.
 
 ## reading from stdin and compressed files
 

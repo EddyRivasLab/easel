@@ -29,7 +29,7 @@ r = esl_itest.run(f'{easel} aindex -h')
 
 # Basic: index a Stockholm file (creates <tmppfx>.sto.ssi)
 r = esl_itest.run(f'{easel} aindex {tmppfx}.sto')
-if re.search(r'^Indexed 5 alignments \(5 names and 5 accessions\)\.', r.stdout, flags=re.MULTILINE) == None: esl_itest_fail()
+if re.search(r'^Indexed 5 alignments \(5 names and 5 accessions\)\.', r.stdout, flags=re.MULTILINE) == None: esl_itest.fail()
 
 # We don't overwrite .ssi files by default.
 r = esl_itest.run(f'{easel} aindex {tmppfx}.sto', expect_success=False)
@@ -44,7 +44,7 @@ r = esl_itest.run(f'{easel} aindex {tmppfx}.afa', expect_success=False)
 
 # --noacc
 r = esl_itest.run(f'{easel} aindex -f --noacc {tmppfx}.sto')
-if re.search(r'^Indexed 5 alignments \(5 names\)\.', r.stdout, flags=re.MULTILINE) == None: esl_itest_fail()
+if re.search(r'^Indexed 5 alignments \(5 names\)\.', r.stdout, flags=re.MULTILINE) == None: esl_itest.fail()
 
 # Duplicate names aren't allowed.
 # We can test this easily by changing seqname5. We don't have facility to test for dup accessions; TK TK

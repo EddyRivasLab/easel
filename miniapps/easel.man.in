@@ -55,9 +55,24 @@ autodetect the format.
 .PP
 Accepted unaligned sequence formats are:
 .BR FASTA ,
-.BR EMBL    " (including UniProt flatfile databases)",
+.BR UniProt " (UniProtKB .dat flatfiles: Swiss-Prot and TrEMBL)",
+.BR EMBL ,
 and
 .BR GenBank " (including DDBJ)".
+
+.PP
+Sequences read in
+.B uniprot
+format from a UniProt flatfile are named and described the
+same way as in UniProt's own FASTA files; for example,
+"sp|P16650|TGB1_PVSP Movement and silencing protein TGBp1 OS=Potato
+virus S (strain Peruvian) OX=12170 GN=ORF2 PE=3 SV=1". Thus
+.B easel reformat fasta
+of a UniProt .dat file reproduces UniProt's FASTA file. To parse a
+UniProt flatfile the older way, as EMBL format (with the entry name
+from its ID line as the name, its primary accession, and its DE lines
+verbatim as the description), use
+.BR "\-\-informat embl" .
 
 .PP
 Accepted multiple sequence alignment formats are:

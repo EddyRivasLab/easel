@@ -68,15 +68,22 @@ for p in [ 'unindexed', 'indexed']:
 
     # by name, verbatim fetch: output is GenBank format
     r = esl_itest.run('{0}/miniapps/easel sfetch {1}.gb NC_055916'.format(builddir, tmppfx))            
-    if re.search(r'^LOCUS\s+NC_055916\s+17056 bp\s+DNA\s+linear', r.stdout) == None: esl_itest_fail()
+    if re.search(r'^LOCUS\s+NC_055916\s+17056 bp\s+DNA\s+linear', r.stdout) == None: esl_itest.fail()
 
     # by accession, verbatim fetch: output is EMBL/Uniprot format
     r = esl_itest.run('{0}/miniapps/easel sfetch {1}.dat A8EXV2'.format(builddir, tmppfx))              
-    if re.search(r'^ID\s+DEF_RICCK\s+Reviewed;\s+175 AA\.', r.stdout) == None: esl_itest_fail()
+    if re.search(r'^ID\s+DEF_RICCK\s+Reviewed;\s+175 AA\.', r.stdout) == None: esl_itest.fail()
 
-    # from a stream is *not* verbatim; now you get FASTA
-    r = esl_itest.run_piped('cat {}.dat'.format(tmppfx), '{}/miniapps/easel sfetch - A8EXV2'.format(builddir))  
-    if re.search(r'^>DEF_RICCK\s+A8EXV2', r.stdout) == None: esl_itest.fail()
+    # UniProt .dat names are <db>|<acc>|<id>; fetch by any of the three, indexed or not
+    for key in [ 'DEF_RICCK', 'sp|A8EXV2|DEF_RICCK' ]:
+        r = esl_itest.run('{0}/miniapps/easel sfetch {1}.dat {2}'.format(builddir, tmppfx, key))
+        if re.search(r'^ID\s+DEF_RICCK\s+Reviewed;\s+175 AA\.', r.stdout) == None: esl_itest.fail()
+    r = esl_itest.run('{0}/miniapps/easel sfetch {1}.dat A8EXV'.format(builddir, tmppfx), expect_success=False)   # partial <acc> doesn't match
+
+    # from a stream is *not* verbatim; now you get FASTA, as in UniProt's own FASTA files
+    for key in [ 'A8EXV2', 'DEF_RICCK' ]:
+        r = esl_itest.run_piped('cat {}.dat'.format(tmppfx), '{}/miniapps/easel sfetch - {}'.format(builddir, key))  
+        if re.search(r'^>sp\|A8EXV2\|DEF_RICCK Peptide deformylase OS=', r.stdout) == None: esl_itest.fail()
 
     # '.' gives you the first sequence in seqfile (verbatim, here)
     r = esl_itest.run('{0}/miniapps/easel sfetch {1}.gb .'.format(builddir, tmppfx))            
@@ -122,7 +129,7 @@ for p in [ 'unindexed', 'indexed']:
 
     # -c  subseq fetching
     r  = esl_itest.run('{0}/miniapps/easel sfetch -c 101..200 {1}.dat .'.format(builddir,tmppfx))
-    if re.search(r'^>MNME_BEII9\/101-200', r.stdout) == None: esl_itest.fail()
+    if re.search(r'^>sp\|B2IJQ3\|MNME_BEII9\/101-200', r.stdout) == None: esl_itest.fail()
 
     # -c  must return exactly the requested residues, indexed or not, and
     #     whether or not the file is well-formatted.

@@ -10,14 +10,15 @@
  *    7. Sequence database caching.
  *    8. Internal functions (all formats)
  *    9. Internal functions (FASTA)
- *   10. Internal functions (EMBL|UniProt|TrEMBL)
- *   11. Internal functions (GenBank)
- *   12. Internal functions (daemon)
- *   13. Internal functions (hmmpgmd)
- *   14. Benchmark driver.
- *   15. Unit tests.
- *   16. Test driver.
- *   17. Examples.
+ *   10. Internal functions (EMBL)
+ *   11. Internal functions (UniProt)
+ *   12. Internal functions (GenBank)
+ *   13. Internal functions (daemon)
+ *   14. Internal functions (hmmpgmd)
+ *   15. Benchmark driver.
+ *   16. Unit tests.
+ *   17. Test driver.
+ *   18. Examples.
  * 
  * This module shares remote evolutionary homology with Don Gilbert's
  * seminal, public domain ReadSeq package - though the last common
@@ -63,12 +64,22 @@ static void skipbuf  (ESL_SQFILE *sqfp, int64_t nskip);
 static int  read_nres(ESL_SQFILE *sqfp, ESL_SQ *sq, int64_t nskip, int64_t nres, int64_t *opt_actual_nres);
 static int  skip_whitespace(ESL_SQFILE *sqfp);
 static int  convert_sq_to_msa(ESL_SQ *sq, ESL_MSA **ret_msa);
+static int  parse_taxid(const char *s, const char *prefix, int32_t *ret_taxid);
 
-/* EMBL format; also UniProt, TrEMBL */
+/* EMBL format */
 static void config_embl(ESL_SQFILE *sqfp);
 static void inmap_embl (ESL_SQFILE *sqfp, const ESL_DSQ *abc_inmap);
 static int  header_embl(ESL_SQFILE *sqfp, ESL_SQ *sq);
 static int  end_embl   (ESL_SQFILE *sqfp, ESL_SQ *sq);
+
+/* UniprotKB format (EMBL-like; shares inmap_embl(), end_embl()) */
+static void  config_uniprot   (ESL_SQFILE *sqfp);
+static int   header_uniprot   (ESL_SQFILE *sqfp, ESL_SQ *sq);
+static int   idline_is_uniprot(const char *s);
+static int   uniprot_cat(char **dest, const char *key, const char *val);
+static void  uniprot_tidy(char *s, char endc);
+static void  uniprot_species(char *os);
+static char *uniprot_gene(char *gn);
 
 /* GenBank format; also DDBJ */
 static void config_genbank(ESL_SQFILE *sqfp);
@@ -568,7 +579,7 @@ sqfile_configure(ESL_SQFILE *sqfp)
     {
       switch (sqfp->format) {
       case eslSQFILE_EMBL:     config_embl(sqfp);    inmap_embl(sqfp,    NULL);   break;
-      case eslSQFILE_UNIPROT:  config_embl(sqfp);    inmap_embl(sqfp,    NULL);   break;
+      case eslSQFILE_UNIPROT:  config_uniprot(sqfp); inmap_embl(sqfp,    NULL);   break;  // UniProtKB formats share inmap_embl()
       case eslSQFILE_GENBANK:  config_genbank(sqfp); inmap_genbank(sqfp, NULL);   break;
       case eslSQFILE_DDBJ:     config_genbank(sqfp); inmap_genbank(sqfp, NULL);   break;
       case eslSQFILE_FASTA:    config_fasta(sqfp);   inmap_fasta(sqfp,   NULL);   break;
@@ -621,7 +632,8 @@ sqfile_configure(ESL_SQFILE *sqfp)
  * If that fails, we attempt to guess based on peeking at the first
  * nonblank (and noncomment) line of <filename>. If the line starts
  * with $>$, we assume FASTA format; if the line starts with <ID>, we
- * assume EMBL format; if the line starts with <LOCUS> or it contains
+ * assume UniProt format if the line ends with a length in AA, else EMBL
+ * format; if the line starts with <LOCUS> or it contains
  * the string <Genetic Sequence Data Bank> we assume GenBank format.
  *            
  * If that fails, it may be an MSA file. esl_sqfile and esl_msafile
@@ -731,7 +743,7 @@ sqfile_guess_format(ESL_SQFILE *sqfp)
 
   /* formats that can be determined from the first (nonblank, noncomment) line: */
   if      (*(sqfp->buf) == '>')                                                       sqfp->format = eslSQFILE_FASTA;
-  else if (!nheader_fasta && strncmp(sqfp->buf, "ID   ", 5)    == 0)                  sqfp->format = eslSQFILE_EMBL;
+  else if (!nheader_fasta && strncmp(sqfp->buf, "ID   ", 5)    == 0)                  sqfp->format = (idline_is_uniprot(sqfp->buf) ? eslSQFILE_UNIPROT : eslSQFILE_EMBL);
   else if (!nheader_fasta && strncmp(sqfp->buf, "LOCUS   ", 8) == 0)                  sqfp->format = eslSQFILE_GENBANK;
   else if (!nheader_fasta && strstr(sqfp->buf, "Genetic Sequence Data Bank") != NULL) sqfp->format = eslSQFILE_GENBANK;
   else sqfp->format = eslSQFILE_UNKNOWN;
@@ -1794,9 +1806,12 @@ esl_sqfile_Parse(char *buf, int size, ESL_SQ *sq, int format)
   /* Configure the <sqfp>'s parser and inmaps for this format. */
   switch (format) {
   case eslSQFILE_EMBL:     
-  case eslSQFILE_UNIPROT:  
     config_embl(&sqfp);    
     inmap_embl(&sqfp, NULL);
+    break;
+  case eslSQFILE_UNIPROT:
+    config_uniprot(&sqfp);
+    inmap_embl(&sqfp, NULL);  // UniProtKB formats share inmap_embl()
     break;
   case eslSQFILE_GENBANK:  
   case eslSQFILE_DDBJ:     
@@ -3501,6 +3516,34 @@ convert_sq_to_msa(ESL_SQ *sq, ESL_MSA **ret_msa)
   *ret_msa = NULL;
   return status;
 }
+
+/* parse_taxid()
+ *
+ * Parse an NCBI taxonomy id that follows <prefix> in line <s>: for
+ * example, "NCBI_TaxID=" in a UniProt OX line, or "/db_xref=\"taxon:"
+ * in the source feature of an EMBL or GenBank feature table. Used by
+ * header_embl(), header_uniprot(), and header_genbank().
+ *
+ * Returns <eslOK> if <prefix> is found and followed by a number, and
+ * <*ret_taxid> is set. Returns <eslEOD> if not, and <*ret_taxid> is
+ * unchanged. Returns <eslEFORMAT> if the number is too large for an
+ * <int32_t>, and <*ret_taxid> is unchanged.
+ */
+static int
+parse_taxid(const char *s, const char *prefix, int32_t *ret_taxid)
+{
+  int64_t taxid = 0;
+  int     n;
+
+  if ((s = strstr(s, prefix)) == NULL) return eslEOD;
+  s += strlen(prefix);
+  for (n = 0; isdigit((int) s[n]); n++)
+    if ((taxid = 10 * taxid + (s[n] - '0')) > INT32_MAX) return eslEFORMAT;
+  if (n == 0) return eslEOD;
+
+  *ret_taxid = (int32_t) taxid;
+  return eslOK;
+}
 /*-------- end, internal functions (all formats)  ---------------*/
 
 
@@ -3643,14 +3686,23 @@ end_fasta(ESL_SQFILE *sqfp, ESL_SQ *sq)
 
 
 /*****************************************************************
- * 10. Internal functions (EMBL|UniProt|TrEMBL)
+ * 10. Internal functions (EMBL)
  *****************************************************************/ 
-/* EMBL and UniProt protein sequence database format.
- *   See: http://us.expasy.org/sprot/userman.html
- *   and: http://www.ebi.ac.uk/embl/Documentation/User_manual/usrman.html#3
- * We use the same parser for both formats, so we have to be 
- * careful to only parse the conserved intersection of these two
- * very similar formats.
+/* EMBL flat file sequence format.
+ *    https://ena-docs.readthedocs.io/en/latest/submit/fileprep/sequence-flatfile.html
+ *    https://ena-docs.readthedocs.io/en/latest/submit/fileprep/flat-file-example.html
+ *
+ * Easel's "embl" parser parses the lowest common denominator between
+ * the European Nucleotide Archive (ENA) DNA sequence database
+ * and UniProtKB protein sequence database flat files.
+ *
+ * Easel's "uniprot" parser specifically parses UniProtKB formats, and
+ * constructs sequence names and sequence descriptions exactly as
+ * UniProtKB does it when they convert their flat files to FASTA
+ * format. See the following section for UniProt-specific parsing
+ * functions.
+ *
+ * The two formats share inmap_embl() and end_embl().
  */
 static void
 config_embl(ESL_SQFILE *sqfp)
@@ -3686,10 +3738,8 @@ inmap_embl(ESL_SQFILE *sqfp, const ESL_DSQ *abc_inmap)
 
 /* header_embl()
  * 
- * See: http://us.expasy.org/sprot/userman.html
- * And: http://www.ebi.ac.uk/embl/Documentation/User_manual/usrman.html#3
- * Our parser must work on the highest common denominator of EMBL DNA
- * and UniProt protein sequence files.
+ * Our parser must work on the common denominator of ENA DNA and
+ * UniProtKB protein sequence files.
  *
  * sqfp->buf is the first (ID) line of the entry, or a blank line before
  * it (in which case we'll scan forwards skipping blank lines to find 
@@ -3699,6 +3749,7 @@ inmap_embl(ESL_SQFILE *sqfp, const ESL_DSQ *abc_inmap)
  *   sq->name  contains sequence name (and may have been reallocated, changing sq->nalloc)
  *   sq->acc   contains seq accession (and may have been reallocated, changing sq->aalloc)
  *   sq->desc  contains description line (and may have been reallocated, changing sq->dalloc)
+ *   sq->tax_id is the NCBI taxonomy id, or -1 if none was found
  *   sq->roff  has been set to the record offset
  *   sq->doff  has been set to the data offset (start of sequence line)
  *   sqfp->buf is the first seq line.
@@ -3798,6 +3849,21 @@ header_embl(ESL_SQFILE *sqfp, ESL_SQ *sq)
           ESL_FAIL(status, sqfp->errbuf, "Line %" PRId64 ": failed to parse description on DE line", sqfp->linenumber);
       }
 
+    /* NCBI taxonomy id. UniProtKB has an OX line:
+     *   OX   NCBI_TaxID=9606;
+     *   OX   NCBI_TaxID=9606 {ECO:0000313|EMBL:BAJ67505.1};
+     * EMBL (ENA) doesn't; it has a db_xref in the FT table's source feature:
+     *   FT   source          1..1209
+     *   FT                   /db_xref="taxon:9606"
+     * We take the first one we see.
+     */
+    if (strncmp(sqfp->buf, "OX   ", 5) == 0 && sq->tax_id == -1 &&
+        parse_taxid(sqfp->buf+5, "NCBI_TaxID=", &(sq->tax_id)) == eslEFORMAT)
+      ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": NCBI taxid on OX line is too large", sqfp->linenumber);
+    if (strncmp(sqfp->buf, "FT   ", 5) == 0 && sq->tax_id == -1 &&
+        parse_taxid(sqfp->buf+5, "/db_xref=\"taxon:", &(sq->tax_id)) == eslEFORMAT)
+      ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": NCBI taxid in FT db_xref is too large", sqfp->linenumber);
+
     /* UniProt: "The format of the SQ line is:
      *  SQ   SEQUENCE XXXX AA; XXXXX MW; XXXXXXXXXXXXXXXX CRC64;"
      * EMBL:    "The SQ (SeQuence header) line marks the beginning of 
@@ -3828,12 +3894,352 @@ end_embl(ESL_SQFILE *sqfp, ESL_SQ *sq)
   else if (status == eslOK)  return eslOK;
   else                       return status;
 }
-/*-------- end, internal functions (EMBL|UniProt|TrEMBL)---------*/
+/*-------------- end, internal functions (EMBL) -----------------*/
 
 
 
 /*****************************************************************
- * 11. Internal functions (GenBank) 
+ * 11. Internal functions (UniProt)
+ *****************************************************************/
+
+/* UniProtKB flatfiles (Swiss-Prot and TrEMBL .dat files).
+ *    https://web.expasy.org/docs/userman.html
+ *    https://www.uniprot.org/help/fasta-headers
+ *
+ * The Easel "uniprot" parser parses UniProtKB formats (SwissProt and
+ * TrEMBL) in a specialized way that matches how UniProtKB itself
+ * creates sequence name and description when they convert their flat
+ * files to FASTA format. One reason we do this is so that `easel
+ * reformat fasta` of a .dat file reproduces UniProt's own .fasta
+ * file. For example:
+ *
+ *   >sp|P16650|TGB1_PVSP Movement and silencing protein TGBp1 OS=Potato virus S (strain Peruvian) OX=12170 GN=ORF2 PE=3 SV=1
+ */
+static void
+config_uniprot(ESL_SQFILE *sqfp)
+{
+  sqfp->is_linebased      = TRUE;
+  sqfp->eof_is_ok         = FALSE;   
+  sqfp->parse_header      = &header_uniprot;
+  sqfp->parse_end         = &end_embl;
+}
+
+/* header_uniprot()
+ *
+ * sqfp->buf is the first (ID) line of the entry, or a blank line before
+ * it (in which case we'll scan forwards skipping blank lines to find
+ * the ID line).
+ *
+ * The name is <db>|<acc>|<id>:
+ *   <db>   "sp" or "tr", from the ID line's data class, "Reviewed" or
+ *          "Unreviewed" (or, in old-format files, "STANDARD" or "PRELIMINARY")
+ *   <acc>  primary accession: the first one on the first AC line
+ *   <id>   entry name, from the ID line
+ *
+ * The description is <protein name>[ (Fragment[s])] OS=<species> OX=<taxid>[ GN=<gene>] PE=<n> SV=<n>:
+ *   <protein name>  first top-level DE "RecName: Full=", or if none, the first
+ *                   "SubName: Full=" (TrEMBL). Top-level means not indented,
+ *                   which skips the names in "Contains:" and "Includes:" sections.
+ *                   " (Fragment)" or " (Fragments)" is added if a top-level DE
+ *                   "Flags:" line says so. Old-format files don't have structured
+ *                   DE lines, so if there's no RecName or SubName, we use the
+ *                   DE lines verbatim, joined.
+ *   OS=             scientific name, from the OS line(s); see uniprot_species()
+ *   OX=             NCBI taxonomy id, from the OX line; also stored in <sq->tax_id>
+ *   GN=             from the GN line(s) of the first gene; see uniprot_gene()
+ *   PE=             protein existence level, from the PE line
+ *   SV=             sequence version, from the "DT ..., sequence version <n>." line
+ * Any field that's missing (as can happen in old-format files) is omitted.
+ * Evidence tags {ECO:...} are removed everywhere.
+ *
+ * <sq->acc> is left empty, both because the accession is already in
+ * the name, and because otherwise our FASTA writer would print it.
+ * Thus an <sq> read from a UniProt .dat file is the same as one read
+ * from UniProt's .fasta file.
+ *
+ * On success, returns <eslOK> and:
+ *   sq->name  contains sequence name (and may have been reallocated, changing sq->nalloc)
+ *   sq->desc  contains description line (and may have been reallocated, changing sq->dalloc)
+ *   sq->tax_id is the NCBI taxonomy id, or -1 if there's no OX line
+ *   sq->roff  has been set to the record offset
+ *   sq->doff  has been set to the data offset (start of sequence line)
+ *   sqfp->buf is the first seq line.
+ *
+ * If no more seqs are found in the file, returns <eslEOF>.
+ * On parse failure, returns <eslEFORMAT>, leaves as mesg in sqfp->errbuf.
+ *
+ * May also throw <eslEMEM> on allocation errors.
+ */
+static int
+header_uniprot(ESL_SQFILE *sqfp, ESL_SQ *sq)
+{
+  char *id          = NULL;   // entry name, from ID line
+  const char *db    = NULL;   // "sp" | "tr"
+  char *acc         = NULL;   // primary accession
+  char *recname     = NULL;   // first top-level DE RecName: Full=
+  char *subname     = NULL;   // first top-level DE SubName: Full=
+  char *detext      = NULL;   // all DE lines, joined: fallback for old unstructured DE
+  char *os          = NULL;   // OS lines, joined
+  char *ox          = NULL;   // taxonomy id
+  char *gn          = NULL;   // GN lines of the first gene, joined
+  char *pe          = NULL;   // protein existence level
+  char *sv          = NULL;   // sequence version
+  char *desc        = NULL;   // the description we construct
+  char *pname;                // ptr to protein name: recname | subname | detext
+  char *s;
+  char *tok;
+  const char *fragment = NULL; // "(Fragment)" | "(Fragments)" | NULL
+  int   in_gene1    = TRUE;   // TRUE until a "GN   and" line ends the first gene
+  int   n;
+  int   status;
+
+  if (sqfp->nc == 0) return eslEOF;
+  while (esl_str_IsBlank(sqfp->buf)) {
+    if ((status = loadbuf(sqfp)) == eslEOF) return eslEOF; /* normal */
+    else if (status != eslOK) return status; /* abnormal */
+  }
+
+  if (strncmp(sqfp->buf, "ID   ", 5) != 0) ESL_XFAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": failed to find ID line", sqfp->linenumber);
+  s = sqfp->buf+5;
+  if (esl_strtok(&s, " ;", &tok) != eslOK)   ESL_XFAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": failed to parse name on ID line", sqfp->linenumber);
+  if ((status = esl_strdup(tok, -1, &id)) != eslOK) goto ERROR;
+  if (esl_strtok(&s, " ;", &tok) != eslOK)   ESL_XFAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": failed to parse data class on ID line", sqfp->linenumber);
+  if      (strcmp(tok, "Reviewed")   == 0 || strcmp(tok, "STANDARD")    == 0) db = "sp";
+  else if (strcmp(tok, "Unreviewed") == 0 || strcmp(tok, "PRELIMINARY") == 0) db = "tr";
+  else ESL_XFAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": ID line data class isn't Reviewed or Unreviewed; not UniProt format?", sqfp->linenumber);
+  sq->roff = sqfp->boff;   /* record the offset of the ID line */
+
+  /* Look for SQ line, collecting fields as we go. */
+  do {
+    if ( loadbuf(sqfp) != eslOK) ESL_XFAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": failed to find SQ line", sqfp->linenumber);
+    esl_strchop(sqfp->buf, sqfp->nc);
+    s = sqfp->buf+5;     // <buf> is always allocated >5 bytes, but <s> is only meaningful once a strncmp() below says it's a "XX   " line
+
+    if (strncmp(sqfp->buf, "AC   ", 5) == 0 && acc == NULL)
+      {
+        if (esl_strtok(&s, " ;", &tok) != eslOK) ESL_XFAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": failed to parse accession on AC line", sqfp->linenumber);
+        if ((status = esl_strdup(tok, -1, &acc)) != eslOK) goto ERROR;
+      }
+    else if (strncmp(sqfp->buf, "DE   ", 5) == 0)
+      {
+        if      (strncmp(s, "RecName: Full=", 14) == 0 && recname == NULL) { if ((status = esl_strdup(s+14, -1, &recname)) != eslOK) goto ERROR; }
+        else if (strncmp(s, "SubName: Full=", 14) == 0 && subname == NULL) { if ((status = esl_strdup(s+14, -1, &subname)) != eslOK) goto ERROR; }
+        else if (strncmp(s, "Flags:", 6) == 0 && strstr(s, "Fragment") != NULL) fragment = (strstr(s, "Fragments") ? "(Fragments)" : "(Fragment)");
+        if ((status = uniprot_cat(&detext, "", s)) != eslOK) goto ERROR;
+      }
+    else if (strncmp(sqfp->buf, "OS   ", 5) == 0)
+      {
+        if ((status = uniprot_cat(&os, "", s)) != eslOK) goto ERROR;
+      }
+    else if (strncmp(sqfp->buf, "OX   ", 5) == 0 && ox == NULL)
+      {
+        if ((status = parse_taxid(s, "NCBI_TaxID=", &(sq->tax_id))) == eslEFORMAT) ESL_XFAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": NCBI taxid on OX line is too large", sqfp->linenumber);
+        if (status == eslOK && (status = esl_sprintf(&ox, "%" PRId32, sq->tax_id)) != eslOK) goto ERROR;
+      }
+    else if (strncmp(sqfp->buf, "GN   ", 5) == 0 && in_gene1)
+      {
+        if (strcmp(s, "and") == 0) in_gene1 = FALSE;
+        else if ((status = uniprot_cat(&gn, "", s)) != eslOK) goto ERROR;
+      }
+    else if (strncmp(sqfp->buf, "PE   ", 5) == 0 && pe == NULL && isdigit((int) *s))
+      {
+        if ((status = esl_memstrdup(s, 1, &pe)) != eslOK) goto ERROR;
+      }
+    else if (strncmp(sqfp->buf, "DT   ", 5) == 0 && sv == NULL && (s = strstr(s, "sequence version ")) != NULL)
+      {
+        s += 17;
+        if ((n = strspn(s, "0123456789")) > 0 && (status = esl_memstrdup(s, n, &sv)) != eslOK) goto ERROR;
+      }
+  } while (strncmp(sqfp->buf, "SQ   ", 5) != 0);
+
+  if (acc == NULL) ESL_XFAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": failed to find AC line", sqfp->linenumber);
+  if ((status = esl_sq_FormatName(sq, "%s|%s|%s", db, acc, id)) != eslOK) goto ERROR;
+
+  if      (recname) { pname = recname; uniprot_tidy(pname, ';'); }
+  else if (subname) { pname = subname; uniprot_tidy(pname, ';'); }
+  else              { pname = detext;  if (pname) uniprot_tidy(pname, '.'); }
+  if (os) { uniprot_tidy(os, 0);   uniprot_species(os); }
+  if (gn) { uniprot_tidy(gn, ';'); }
+
+  if (                (status = uniprot_cat(&desc, "",    pname))             != eslOK) goto ERROR;
+  if (                (status = uniprot_cat(&desc, "",    fragment))          != eslOK) goto ERROR;
+  if (                (status = uniprot_cat(&desc, "OS=", os))                != eslOK) goto ERROR;
+  if (                (status = uniprot_cat(&desc, "OX=", ox))                != eslOK) goto ERROR;
+  if (gn &&           (status = uniprot_cat(&desc, "GN=", uniprot_gene(gn)))  != eslOK) goto ERROR;
+  if (                (status = uniprot_cat(&desc, "PE=", pe))                != eslOK) goto ERROR;
+  if (                (status = uniprot_cat(&desc, "SV=", sv))                != eslOK) goto ERROR;
+  if (desc && (status = esl_sq_SetDesc(sq, desc)) != eslOK) goto ERROR;
+
+  if (loadbuf(sqfp) != eslOK) ESL_XFAIL(eslEFORMAT, sqfp->errbuf, "Failed to find any sequence");
+  sq->hoff = sqfp->boff - 1;
+  sq->doff = sqfp->boff;
+  status   = eslOK;
+  /* deliberate flowthrough: cleanup is the same on success and failure */
+ ERROR:
+  free(id);      free(acc);
+  free(recname); free(subname); free(detext);
+  free(os);      free(ox);      free(gn);
+  free(pe);      free(sv);      free(desc);
+  return status;
+}
+
+
+/* idline_is_uniprot()
+ *
+ * Used by sqfile_guess_format() to distinguish UniProt from EMBL, on
+ * the first line of an entry. Returns TRUE if <s> is a UniProt ID line,
+ * which ends with the sequence length in AA; EMBL ID lines end in BP.
+ *   ID   SNRPA_DROME             Reviewed;         216 AA.          UniProt
+ *   ID   SNRPA_DROME    STANDARD;      PRT;   216 AA.               UniProt, old format
+ *   ID   X06347; SV 1; linear; mRNA; STD; HUM; 1209 BP.             EMBL
+ *   ID   HSSNRPA    standard; RNA; HUM; 1209 BP.                    EMBL, old format
+ */
+static int
+idline_is_uniprot(const char *s)
+{
+  int64_t n = strlen(s);
+
+  while (n > 0 && isspace((int) s[n-1])) n--;
+  return (n >= 5 && strncmp(s+n-4, " AA.", 4) == 0 && isdigit((int) s[n-5])) ? TRUE : FALSE;
+}
+
+/* uniprot_cat()
+ *
+ * Append <key><val> to the string <*dest>, with a space separator if
+ * <*dest> is nonempty. Do nothing if <val> is NULL or empty. Used
+ * both to join continuation lines (with <key> = "") and to build the
+ * description ("OS=", "OX=", etc.).
+ *
+ * Throws <eslEMEM> on allocation failure.
+ */
+static int
+uniprot_cat(char **dest, const char *key, const char *val)
+{
+  int status;
+
+  if (val == NULL || *val == '\0') return eslOK;
+  if (*dest != NULL && **dest != '\0' && (status = esl_strcat(dest, -1, " ", 1)) != eslOK) return status;
+  if ((status = esl_strcat(dest, -1, key, -1)) != eslOK) return status;
+  return esl_strcat(dest, -1, val, -1);
+}
+
+/* uniprot_tidy()
+ *
+ * Clean up a UniProt field value <s> in place: remove evidence tags
+ * ("{ECO:...}") and the whitespace preceding them, then trailing
+ * whitespace and one trailing <endc> (';' or '.', depending on the
+ * field; or 0 for none), if present. For example,
+ *   "Small heat shock protein IbpB {ECO:0000255|HAMAP-Rule:MF_02001};"
+ * becomes "Small heat shock protein IbpB".
+ */
+static void
+uniprot_tidy(char *s, char endc)
+{
+  char   *r, *w, *e;
+  int64_t n;
+
+  for (r = w = s; *r != '\0'; )
+    {
+      if (strncmp(r, "{ECO:", 5) == 0 && (e = strchr(r, '}')) != NULL)
+        {
+          while (w > s && isspace((int) w[-1])) w--;
+          r = e+1;
+        }
+      else *w++ = *r++;
+    }
+  *w = '\0';
+
+  n = strlen(s);
+  while (n > 0 && isspace((int) s[n-1])) n--;
+  if    (n > 0 && endc && s[n-1] == endc)  n--;
+  while (n > 0 && isspace((int) s[n-1])) n--;
+  s[n] = '\0';
+}
+
+/* uniprot_species()
+ *
+ * Given the joined OS lines, tidied by uniprot_tidy() but with their
+ * terminal period still there, as in
+ *   "Murine minute virus (strain MVM prototype) (MVM) (Murine minute virus (strain MVM(p)))."
+ * truncate <os> in place to the scientific name that UniProt FASTA
+ * uses, by removing trailing parenthesized common names and synonyms,
+ * but stopping at a strain or isolate designation:
+ *   "Murine minute virus (strain MVM prototype)"
+ * Parenthesized groups may be nested.
+ *
+ * The OS line's terminal period isn't doubled when the name ends in
+ * an abbreviation, as in "Streptomyces sp.", so we keep a period
+ * after " sp".
+ */
+static void
+uniprot_species(char *os)
+{
+  int64_t n = strlen(os);
+  int64_t i;
+  int     depth;
+
+  if (n > 0 && os[n-1] == '.' && ! (n >= 4 && strncmp(os+n-4, " sp.", 4) == 0)) os[--n] = '\0';
+
+  while (n > 0 && os[n-1] == ')')
+    {
+      for (depth = 0, i = n-1; i >= 0; i--)
+        {
+          if      (os[i] == ')') depth++;
+          else if (os[i] == '(' && --depth == 0) break;
+        }
+      if (i <= 0 || os[i-1] != ' ') break;  // unbalanced, or "(" isn't the start of a " (...)" group: leave it alone
+      if (strncmp(os+i+1, "strain", 6) == 0 || strncmp(os+i+1, "isolate", 7) == 0 || strncmp(os+i+1, "Isolate", 7) == 0) break;  // "strain" also matches "strains"
+      n = i-1;
+      os[n] = '\0';
+    }
+}
+
+/* uniprot_gene()
+ *
+ * Given the joined GN lines for an entry's first gene, tidied by
+ * uniprot_tidy(), as in
+ *   "Name=rmf; OrderedLocusNames=b0953, JW0936"
+ * return a pointer into <gn> to the gene name that UniProt FASTA
+ * uses: the Name if there is one; else the first OrderedLocusName;
+ * else the first ORFName. Return NULL if there's none of these (as
+ * in old-format unstructured GN lines). <gn> is modified.
+ *
+ * Gene names can contain ';' and ',' (as in "Name=PHT4;4;" and
+ * "Name=ARG5,6;"), so fields are only delimited by "; " and list
+ * items by ", ".
+ */
+static char *
+uniprot_gene(char *gn)
+{
+  const char *key[3] = { "Name=", "OrderedLocusNames=", "ORFNames=" };
+  char       *val[3] = { NULL, NULL, NULL };
+  char       *field;
+  char       *s;
+  int         k;
+
+  while (*gn != '\0')
+    {
+      while (isspace((int) *gn)) gn++;
+      field = gn;
+      for ( ; *gn != '\0'; gn++)
+        if (*gn == ';' && (gn[1] == '\0' || isspace((int) gn[1]))) { *gn++ = '\0'; break; }
+
+      for (k = 0; k < 3; k++)
+        if (val[k] == NULL && strncmp(field, key[k], strlen(key[k])) == 0)
+          {
+            val[k] = field + strlen(key[k]);
+            if ((s = strstr(val[k], ", ")) != NULL) *s = '\0';
+            esl_strchop(val[k], -1);
+          }
+    }
+  return (val[0] ? val[0] : (val[1] ? val[1] : val[2]));
+}
+/*------------- end, internal functions (UniProt)----------------*/
+
+
+
+/*****************************************************************
+ * 12. Internal functions (GenBank) 
  *****************************************************************/ 
 /* NCBI GenBank sequence database format.
  * See GenBank release notes; for example,
@@ -3883,6 +4289,7 @@ inmap_genbank(ESL_SQFILE *sqfp, const ESL_DSQ *abc_inmap)
  *   sq->name  contains sequence name (and may have been reallocated, changing sq->nalloc)
  *   sq->acc   contains seq accession (and may have been reallocated, changing sq->aalloc)
  *   sq->desc  contains description line (and may have been reallocated, changing sq->dalloc)
+ *   sq->tax_id is the NCBI taxonomy id, or -1 if none was found
  *   sq->roff  has been set to the record offset
  *   sq->doff  has been set to the data offset (start of sequence line)
  *   sqfp->buf is the first seq line.
@@ -3933,6 +4340,16 @@ header_genbank(ESL_SQFILE *sqfp, ESL_SQ *sq)
       if ((status = esl_sq_AppendDesc(sq, s)) != eslOK)
         ESL_FAIL(status, sqfp->errbuf, "Line %" PRId64 ": failed to parse desc on DEFINITION line", sqfp->linenumber);
     }
+
+    /* Optional NCBI taxonomy id, from a db_xref in the FEATURES table's source feature:
+     *   FEATURES             Location/Qualifiers
+     *        source          1..18023
+     *                        /db_xref="taxon:1913581"
+     * Feature lines are indented. We take the first one we see.
+     */
+    if (sqfp->buf[0] == ' ' && sq->tax_id == -1 &&
+        parse_taxid(sqfp->buf, "/db_xref=\"taxon:", &(sq->tax_id)) == eslEFORMAT)
+      ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Line %" PRId64 ": NCBI taxid in db_xref is too large", sqfp->linenumber);
   } while (strncmp(sqfp->buf, "ORIGIN", 6) != 0);
 
   if (loadbuf(sqfp) != eslOK) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Failed to find any sequence");
@@ -3959,7 +4376,7 @@ end_genbank(ESL_SQFILE *sqfp, ESL_SQ *sq)
 
 
 /*****************************************************************
- * 12. Internal functions (daemon)
+ * 13. Internal functions (daemon)
  *****************************************************************/
 
 /* Special case FASTA format where each sequence is terminated with "//".
@@ -4036,7 +4453,7 @@ end_daemon(ESL_SQFILE *sqfp, ESL_SQ *sq)
 
 
 /*****************************************************************
- * 13. Internal functions (hmmpgmd)
+ * 14. Internal functions (hmmpgmd)
  *****************************************************************/
 
 static int
@@ -4067,7 +4484,7 @@ fileheader_hmmpgmd(ESL_SQFILE *sqfp)
 
 
 /*****************************************************************
- * 14. Benchmark driver
+ * 15. Benchmark driver
  *****************************************************************/ 
 #ifdef eslSQFILE_BENCHMARK
 #include <stdlib.h>
@@ -4288,7 +4705,7 @@ benchmark_mmap(char *filename, int bufsize, int64_t *ret_magic)
 
 
 /*****************************************************************
- * 15. Unit tests
+ * 16. Unit tests
  *****************************************************************/ 
 #ifdef eslSQFILE_TESTDRIVE
 
@@ -4984,6 +5401,10 @@ utest_long_first_line(ESL_ALPHABET *abc)
  * description lines also exercise loadbuf()'s buffer growth on a
  * memory buffer, where a line can be any length; under --enable-asan
  * that catches the loadbuf() overflow of Easel issue #86 here too.
+ *
+ * The EMBL and GenBank/DDBJ entries also have a taxon db_xref in a
+ * source feature, to test that their parsers set <sq->tax_id>.
+ * (UniProt taxids are tested in utest_uniprot().)
  */
 static void
 utest_parse(ESL_ALPHABET *abc)
@@ -4994,7 +5415,9 @@ utest_parse(ESL_ALPHABET *abc)
   char    *name      = "testseq";
   char    *shortdesc = "a test sequence";
   char    *seq       = "ACGTACGTACGT";
-  char    *acc       = NULL;     // expected accession: from AC line in EMBL, VERSION line in GenBank, none in FASTA
+  char    *acc       = NULL;     // expected accession: from AC line in EMBL, VERSION line in GenBank, none in FASTA or UniProt
+  char    *expname   = NULL;     // expected name: <name>, except UniProt's is <db>|<acc>|<name>
+  int32_t  taxid;                // expected taxid: from FT source in EMBL, FEATURES source in GenBank, else -1
   char    *desc      = NULL;
   char    *buf       = NULL;
   char     empty[]   = "";
@@ -5019,26 +5442,45 @@ utest_parse(ESL_ALPHABET *abc)
 
           bufsize = strlen(desc) + 512;
           if ((buf = malloc(sizeof(char) * bufsize)) == NULL) esl_fatal("malloc failed");
+          expname = name;
+          taxid   = -1;
           switch (fmt[f]) {
-          case eslSQFILE_EMBL:
           case eslSQFILE_UNIPROT:
-            acc = "X06347";
+            acc     = "";
+            expname = "sp|P99999|testseq";
+            snprintf(buf, bufsize,
+                     "ID   %s                 Reviewed;          12 AA.\n"
+                     "AC   P99999;\n"
+                     "DE   RecName: Full=%s;\n"
+                     "SQ   SEQUENCE   12 AA;  1200 MW;  0000000000000000 CRC64;\n"
+                     "     ACGTACGTAC GT\n"
+                     "//\n", name, desc);
+            break;
+          case eslSQFILE_EMBL:
+            acc   = "X06347";
+            taxid = 9606;
             snprintf(buf, bufsize,
                      "ID   %s; SV 1; linear; DNA; STD; UNC; 12 BP.\n"
                      "AC   %s;\n"
                      "DE   %s\n"
+                     "FT   source          1..12\n"
+                     "FT                   /db_xref=\"taxon:9606\"\n"
                      "SQ   Sequence 12 BP;\n"
                      "     acgtacgtac gt                                                    12\n"
                      "//\n", name, acc, desc);
             break;
           case eslSQFILE_GENBANK:
           case eslSQFILE_DDBJ:
-            acc = "AB000001.1";
+            acc   = "AB000001.1";
+            taxid = 1913581;
             snprintf(buf, bufsize,
                      "LOCUS       %s                   12 bp    DNA     linear   UNC 01-JAN-2000\n"
                      "DEFINITION  %s\n"
                      "ACCESSION   AB000001\n"
                      "VERSION     %s\n"
+                     "FEATURES             Location/Qualifiers\n"
+                     "     source          1..12\n"
+                     "                     /db_xref=\"taxon:1913581\"\n"
                      "ORIGIN\n"
                      "        1 acgtacgtac gt\n"
                      "//\n", name, desc, acc);
@@ -5054,9 +5496,10 @@ utest_parse(ESL_ALPHABET *abc)
           }
 
           if (esl_sqfile_Parse(buf, strlen(buf), sq, fmt[f])        != eslOK) esl_fatal(msg);
-          if (strcmp(sq->name, name)                                != 0)     esl_fatal(msg);
+          if (strcmp(sq->name, expname)                             != 0)     esl_fatal(msg);
           if (strcmp(sq->acc,  acc)                                 != 0)     esl_fatal(msg);
           if (strcmp(sq->desc, desc)                                != 0)     esl_fatal(msg);
+          if (sq->tax_id                                            != taxid) esl_fatal(msg);
           if (sq->L                                != (int64_t) strlen(seq))  esl_fatal(msg);
           if (memcmp(sq->dsq, dsq, sizeof(ESL_DSQ) * (sq->L+2))     != 0)     esl_fatal(msg);
           esl_sq_Reuse(sq);
@@ -5305,13 +5748,224 @@ utest_open_stream_errors(void)
   remove(tmpfile);
 }
 
+/* utest_uniprot()
+ *
+ * Tests header_uniprot(): the <sq->name> and <sq->desc> it constructs
+ * from UniProt .dat records must match UniProt's FASTA name/desc line.
+ * Hand-built records exercise each of its parsing rules, including
+ * old-format records that are missing fields. Also tests that format
+ * autodetection distinguishes UniProt from EMBL by the ID line, and
+ * that the UniProt parser rejects an EMBL file. Also tests that both
+ * the UniProt and EMBL parsers set <sq->tax_id>: from OX lines in
+ * UniProt files, or a taxon db_xref in an EMBL FT table.
+ */
+static void
+utest_uniprot(void)
+{
+  char       *msg  = "sqfile uniprot unit test failed";
+  char        tmpfile[32];
+  char        buf[512];
+  FILE       *fp   = NULL;
+  ESL_SQFILE *sqfp = NULL;
+  ESL_SQ     *sq   = esl_sq_Create();
+  int         i, f;
+  int         status;
+  char       *dat  =
+    /* Contains: section and Flags: after it; wrapped GN with evidence; multiple genes; nested OS parens */
+    "ID   TEST1_MUMIP             Reviewed;          20 AA.\n"
+    "AC   P99991; Q99991;\n"
+    "AC   Q99992;\n"
+    "DT   01-JAN-2000, integrated into UniProtKB/Swiss-Prot.\n"
+    "DT   01-JAN-2001, sequence version 3.\n"
+    "DT   01-JAN-2002, entry version 42.\n"
+    "DE   RecName: Full=Test protein 1 {ECO:0000255|HAMAP-Rule:MF_00001};\n"
+    "DE            Short=TP1;\n"
+    "DE   AltName: Full=Not this name;\n"
+    "DE   Contains:\n"
+    "DE     RecName: Full=Not this chain either;\n"
+    "DE   Flags: Precursor; Fragment;\n"
+    "GN   Name=tstA {ECO:0000255|HAMAP-Rule:MF_00001,\n"
+    "GN   ECO:0000303|PubMed:1234567}; Synonyms=tst1; OrderedLocusNames=b0001;\n"
+    "GN   and\n"
+    "GN   Name=tstB;\n"
+    "OS   Murine minute virus (strain MVM prototype) (MVM) (Murine minute virus\n"
+    "OS   (strain MVM(p))).\n"
+    "OC   Viruses.\n"
+    "OX   NCBI_TaxID=648235 {ECO:0000313|EMBL:AAA00001.1};\n"
+    "PE   1: Evidence at protein level;\n"
+    "SQ   SEQUENCE   20 AA;  2000 MW;  0000000000000000 CRC64;\n"
+    "     ACDEFGHIKL MNPQRSTVWY\n"
+    "//\n"
+    /* TrEMBL SubName; OrderedLocusNames preferred to ORFNames; common names removed from OS */
+    "ID   Q99993_CARPT            Unreviewed;        20 AA.\n"
+    "AC   Q99993;\n"
+    "DT   01-JAN-2001, sequence version 1.\n"
+    "DE   SubName: Full=Test protein 2 {ECO:0000313|EMBL:AAA00002.1};\n"
+    "DE   SubName: Full=Not this subname;\n"
+    "DE   Flags: Fragments;\n"
+    "GN   ORFNames=orf2a, orf2b; OrderedLocusNames=tst_0002, tst_0003;\n"
+    "OS   Cardamine pratensis (Cuckoo flower) (Alpine bitter-cress).\n"
+    "OX   NCBI_TaxID=50465;\n"
+    "PE   3: Inferred from homology;\n"
+    "SQ   SEQUENCE   20 AA;  2000 MW;  0000000000000000 CRC64;\n"
+    "     ACDEFGHIKL MNPQRSTVWY\n"
+    "//\n"
+    /* gene name containing ';'; OS ending in "sp."; no GN at all in the next one */
+    "ID   TEST3_ARATH             Reviewed;          20 AA.\n"
+    "AC   P99994;\n"
+    "DT   01-JAN-2001, sequence version 2.\n"
+    "DE   RecName: Full=Test protein 3, chloroplastic;\n"
+    "GN   Name=PHT4;4; Synonyms=ANTR2; OrderedLocusNames=At4g00370;\n"
+    "OS   Streptomyces sp.\n"
+    "OX   NCBI_TaxID=1931;\n"
+    "PE   1: Evidence at protein level;\n"
+    "SQ   SEQUENCE   20 AA;  2000 MW;  0000000000000000 CRC64;\n"
+    "     ACDEFGHIKL MNPQRSTVWY\n"
+    "//\n"
+    "ID   TEST4_BPPHS             Reviewed;          20 AA.\n"
+    "AC   P99995;\n"
+    "DT   01-JAN-2001, sequence version 1.\n"
+    "DE   RecName: Full=Test protein 4;\n"
+    "OS   Enterobacteria phage phiX174 (Isolate Sanger) (Bacteriophage phi-X174).\n"
+    "OX   NCBI_TaxID=1217068;\n"
+    "PE   1: Evidence at protein level;\n"
+    "SQ   SEQUENCE   20 AA;  2000 MW;  0000000000000000 CRC64;\n"
+    "     ACDEFGHIKL MNPQRSTVWY\n"
+    "//\n"
+    /* old format: STANDARD|PRELIMINARY; unstructured DE and GN; no OX, PE, SV */
+    "ID   SNRPA_DROME    STANDARD;      PRT;    20 AA.\n"
+    "AC   P43332; Q9W4D7;\n"
+    "DT   01-NOV-1995 (Rel. 32, Created)\n"
+    "DE   U1 small nuclear ribonucleoprotein A (U1 snRNP protein A) (U1-A) (Sex\n"
+    "DE   determination protein snf).\n"
+    "GN   SNF OR CG4528.\n"
+    "OS   Drosophila melanogaster (Fruit fly).\n"
+    "OC   Eukaryota.\n"
+    "SQ   SEQUENCE   20 AA;  2000 MW;  0000000000000000 CRC64;\n"
+    "     ACDEFGHIKL MNPQRSTVWY\n"
+    "//\n"
+    "ID   TEST6_YEAST    PRELIMINARY;   PRT;    20 AA.\n"
+    "AC   Q99996;\n"
+    "DE   Hypothetical protein.\n"
+    "OS   Saccharomyces cerevisiae (Baker's yeast).\n"
+    "SQ   SEQUENCE   20 AA;  2000 MW;  0000000000000000 CRC64;\n"
+    "     ACDEFGHIKL MNPQRSTVWY\n"
+    "//\n";
+  int   expect_taxid[6] = { 648235, 50465, 1931, 1217068, -1, -1 };
+  int64_t wlen;
+  char *expect[6][2] = {
+    { "sp|P99991|TEST1_MUMIP",  "Test protein 1 (Fragment) OS=Murine minute virus (strain MVM prototype) OX=648235 GN=tstA PE=1 SV=3" },
+    { "tr|Q99993|Q99993_CARPT", "Test protein 2 (Fragments) OS=Cardamine pratensis OX=50465 GN=tst_0002 PE=3 SV=1" },
+    { "sp|P99994|TEST3_ARATH",  "Test protein 3, chloroplastic OS=Streptomyces sp. OX=1931 GN=PHT4;4 PE=1 SV=2" },
+    { "sp|P99995|TEST4_BPPHS",  "Test protein 4 OS=Enterobacteria phage phiX174 (Isolate Sanger) OX=1217068 PE=1 SV=1" },
+    { "sp|P43332|SNRPA_DROME",  "U1 small nuclear ribonucleoprotein A (U1 snRNP protein A) (U1-A) (Sex determination protein snf) OS=Drosophila melanogaster" },
+    { "tr|Q99996|TEST6_YEAST",  "Hypothetical protein OS=Saccharomyces cerevisiae" },
+  };
+  char *embl =
+    "ID   X06347; SV 1; linear; mRNA; STD; HUM; 20 BP.\n"
+    "AC   X06347;\n"
+    "DE   Human mRNA for U1 small nuclear RNP-specific A protein\n"
+    "FT   source          1..20\n"
+    "FT                   /organism=\"Homo sapiens\"\n"
+    "FT                   /db_xref=\"taxon:9606\"\n"
+    "SQ   Sequence 20 BP; 5 A; 5 C; 5 G; 5 T; 0 other;\n"
+    "     acgtacgtac gtacgtacgt                                                    20\n"
+    "//\n";
+
+  /* ID lines: UniProt (new, old) vs. EMBL (new, old) */
+  if (! idline_is_uniprot("ID   SNRPA_DROME             Reviewed;         216 AA.\n"))  esl_fatal(msg);
+  if (! idline_is_uniprot("ID   SNRPA_DROME    STANDARD;      PRT;   216 AA.\n"))       esl_fatal(msg);
+  if (  idline_is_uniprot("ID   X06347; SV 1; linear; mRNA; STD; HUM; 1209 BP.\n"))      esl_fatal(msg);
+  if (  idline_is_uniprot("ID   HSSNRPA    standard; RNA; HUM; 1209 BP.\n"))              esl_fatal(msg);
+
+  /* UniProt records, read with format autodetection */
+  strcpy(tmpfile, "esltmpXXXXXX");
+  if (esl_tmpfile_named(tmpfile, &fp) != eslOK) esl_fatal(msg);
+  fputs(dat, fp);
+  fclose(fp);
+  if (esl_sqfile_Open(tmpfile, eslSQFILE_UNKNOWN, NULL, &sqfp) != eslOK) esl_fatal(msg);
+  if (sqfp->format != eslSQFILE_UNIPROT)                                  esl_fatal(msg);
+  for (i = 0; i < 6; i++)
+    {
+      if (esl_sqfile_Read(sqfp, sq)                    != eslOK) esl_fatal(msg);
+      if (strcmp(sq->name, expect[i][0])               != 0)     esl_fatal(msg);
+      if (strcmp(sq->desc, expect[i][1])               != 0)     esl_fatal(msg);
+      if (sq->tax_id                                   != expect_taxid[i]) esl_fatal(msg);
+      if (sq->acc[0]                                   != '\0')  esl_fatal(msg);
+      if (strcmp(sq->seq,  "ACDEFGHIKLMNPQRSTVWY")     != 0)     esl_fatal(msg);
+      esl_sq_Reuse(sq);
+    }
+  if (esl_sqfile_Read(sqfp, sq) != eslEOF) esl_fatal(msg);
+
+  /* <tax_id> stays set in every window of a windowed read */
+  if (esl_sqfile_Position(sqfp, 0) != eslOK) esl_fatal(msg);
+  for (i = 0; i < 6; i++)
+    {
+      for (wlen = 0; esl_sqfile_ReadWindow(sqfp, 0, 7, sq) == eslOK; wlen += sq->n)
+        if (sq->tax_id != expect_taxid[i]) esl_fatal(msg);
+      if (wlen != 20) esl_fatal(msg);
+      esl_sq_Reuse(sq);
+    }
+  esl_sqfile_Close(sqfp);
+
+  /* The EMBL parser (as in --informat embl) gets the taxids too, from the OX lines */
+  if (esl_sqfile_Open(tmpfile, eslSQFILE_EMBL, NULL, &sqfp) != eslOK) esl_fatal(msg);
+  for (i = 0; i < 6; i++)
+    {
+      if (esl_sqfile_Read(sqfp, sq) != eslOK)           esl_fatal(msg);
+      if (sq->tax_id                != expect_taxid[i]) esl_fatal(msg);
+      esl_sq_Reuse(sq);
+    }
+  esl_sqfile_Close(sqfp);
+  remove(tmpfile);
+
+  /* Taxids up to INT32_MAX parse, in either parser; larger ones are a format error */
+  for (i = 0; i < 2; i++)
+    {
+      snprintf(buf, 512,
+               "ID   TEST7_HUMAN             Reviewed;          20 AA.\n"
+               "AC   P99997;\n"
+               "OX   NCBI_TaxID=%s;\n"
+               "SQ   SEQUENCE   20 AA;  2000 MW;  0000000000000000 CRC64;\n"
+               "     ACDEFGHIKL MNPQRSTVWY\n"
+               "//\n", (i == 0 ? "2147483647" : "2147483648"));
+      for (f = 0; f < 2; f++)
+        {
+          status = esl_sqfile_Parse(buf, strlen(buf), sq, (f == 0 ? eslSQFILE_UNIPROT : eslSQFILE_EMBL));
+          if (i == 0 && (status != eslOK || sq->tax_id != INT32_MAX)) esl_fatal(msg);
+          if (i == 1 &&  status != eslEFORMAT)                        esl_fatal(msg);
+          esl_sq_Reuse(sq);
+        }
+    }
+
+  /* EMBL record: autodetected as EMBL, and the UniProt parser rejects it */
+  strcpy(tmpfile, "esltmpXXXXXX");
+  if (esl_tmpfile_named(tmpfile, &fp) != eslOK) esl_fatal(msg);
+  fputs(embl, fp);
+  fclose(fp);
+  if (esl_sqfile_Open(tmpfile, eslSQFILE_UNKNOWN, NULL, &sqfp) != eslOK) esl_fatal(msg);
+  if (sqfp->format != eslSQFILE_EMBL)                                     esl_fatal(msg);
+  if (esl_sqfile_Read(sqfp, sq)                                != eslOK) esl_fatal(msg);
+  if (strcmp(sq->name, "X06347") != 0 || strcmp(sq->acc, "X06347") != 0) esl_fatal(msg);
+  if (sq->tax_id != 9606)                                                 esl_fatal(msg);
+  esl_sqfile_Close(sqfp);
+  esl_sq_Reuse(sq);
+
+  if (esl_sqfile_Open(tmpfile, eslSQFILE_UNIPROT, NULL, &sqfp) != eslOK)     esl_fatal(msg);
+  if (esl_sqfile_Read(sqfp, sq)                                != eslEFORMAT) esl_fatal(msg);
+  esl_sqfile_Close(sqfp);
+  remove(tmpfile);
+
+  esl_sq_Destroy(sq);
+}
+
 #endif /*eslSQFILE_TESTDRIVE*/
 /*------------------ end, unit tests ----------------------------*/
 
 
 
 /*****************************************************************
- * 16. Test driver.
+ * 17. Test driver.
  *****************************************************************/
 
 #ifdef eslSQFILE_TESTDRIVE
@@ -5399,6 +6053,7 @@ main(int argc, char **argv)
   utest_parse          (abc);
   utest_open_stream    (r, abc, sqarr, N);
   utest_open_stream_errors();
+  utest_uniprot();
 
   for (i = 0; i < N; i++) esl_sq_Destroy(sqarr[i]);
   free(sqarr);
@@ -5415,7 +6070,7 @@ main(int argc, char **argv)
 
 
 /*****************************************************************
- * 17. Examples
+ * 18. Examples
  *****************************************************************/
 
 /* Example 3: using esl_sqfile_Parse()

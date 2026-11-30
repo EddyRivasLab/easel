@@ -77,6 +77,9 @@ Parse UniProt names of the form "<db>|<acc>|<id>". Index both <id>
 and <acc> as secondary keys for the sequence.
 For example, given a sequence name of "sp|Q7V2C5|CSS4B_PROMP",
 parse that into secondary keys "CSS4B_PROMP" and "Q7V2C5".
+This is the default for UniProt .dat flatfiles, because Easel names
+their sequences this way too (see
+.BR "man easel" ).
 When combined with the
 .B \-\-noacc
 option, only <id> is indexed, not <acc>.

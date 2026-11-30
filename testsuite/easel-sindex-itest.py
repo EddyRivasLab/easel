@@ -33,9 +33,9 @@ shutil.copyfile('{}/testsuite/example-uniprot.fa'.format(srcdir), '{}.fa'.format
 # `-h` help 
 r = esl_itest.run('{}/miniapps/easel sindex -h'.format(builddir))
 
-# basic
+# basic. UniProt .dat names are <db>|<acc>|<id>, and -u is the default for them: 8 secondary keys (acc, id)
 r = esl_itest.run('{}/miniapps/easel sindex {}.dat'.format(builddir, tmppfx))
-if re.search(r'^Indexed 4 sequences \(4 names and 4 secondary keys\)\.', r.stdout, flags=re.MULTILINE) == None: esl_itest_fail()
+if re.search(r'^Indexed 4 sequences \(4 names and 8 secondary keys\)\.', r.stdout, flags=re.MULTILINE) == None: esl_itest.fail()
 
 # we don't overwrite .ssi files by default
 r = esl_itest.run('{}/miniapps/easel sindex {}.dat'.format(builddir, tmppfx), expect_success=False)
@@ -45,15 +45,15 @@ r = esl_itest.run('{}/miniapps/easel sindex -f {}.dat'.format(builddir, tmppfx))
 
 # -u for UniProt FASTA files
 r = esl_itest.run('{}/miniapps/easel sindex -u {}.fa'.format(builddir, tmppfx))
-if re.search(r'^Indexed 4 sequences \(4 names and 8 secondary keys\)\.', r.stdout, flags=re.MULTILINE) == None: esl_itest_fail()
+if re.search(r'^Indexed 4 sequences \(4 names and 8 secondary keys\)\.', r.stdout, flags=re.MULTILINE) == None: esl_itest.fail()
 
 # --noacc 
 r = esl_itest.run('{}/miniapps/easel sindex --noacc {}.gb'.format(builddir, tmppfx))
-if re.search(r'^Indexed 4 sequences \(4 names\)\.', r.stdout, flags=re.MULTILINE) == None: esl_itest_fail()
+if re.search(r'^Indexed 4 sequences \(4 names\)\.', r.stdout, flags=re.MULTILINE) == None: esl_itest.fail()
 
 # --informat (w/ some other options to try to break things)
 r = esl_itest.run('{}/miniapps/easel sindex -f --informat embl -u --noacc {}.dat'.format(builddir, tmppfx))
-if re.search(r'^Indexed 4 sequences \(4 names\)\.', r.stdout, flags=re.MULTILINE) == None: esl_itest_fail()
+if re.search(r'^Indexed 4 sequences \(4 names\)\.', r.stdout, flags=re.MULTILINE) == None: esl_itest.fail()
 
 os.remove('{}.gb'.format(tmppfx))
 os.remove('{}.gb.ssi'.format(tmppfx))

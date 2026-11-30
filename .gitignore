@@ -1,5 +1,6 @@
 configure
 Makefile
+.claude/
 /TAGS
 /config.log
 /config.status

@@ -27,7 +27,7 @@
 #define eslSQFILE_EMBL         2   // EMBL DNA sequence
 #define eslSQFILE_GENBANK      3   // Genbank DNA sequence
 #define eslSQFILE_DDBJ         4   // DDBJ (currently identical to GenBank parser)
-#define eslSQFILE_UNIPROT      5   // UniProt (currently identical to EMBL parser) 
+#define eslSQFILE_UNIPROT      5   // UniProtKB .dat flatfile (Swiss-Prot, TrEMBL)
                             // 6 was eslSQFILE_NCBI, NCBI blast db, v4, single file; now removed
 #define eslSQFILE_DAEMON       7   // Farrar format, hmmpgmd queries: fasta + // terminator 
 #define eslSQFILE_HMMPGMD      8   // Farrar hmmpgmd database format: fasta + # header 

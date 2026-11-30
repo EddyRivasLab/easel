@@ -226,16 +226,16 @@ if (m := re.search(r'^WEE1_HUMAN.+^KPRO_MAIZE', r.stdout, flags=re.MULTILINE|re.
 # --mask2rf
 r  = esl_itest.run(f'{easel} alimanip --dna --mask2rf {tmppfx}.mask1 {tmppfx}.sto')   # mask1 = alen
 if (m := re.search(r'^#=GC RF\s+(\S+)', r.stdout, flags=re.MULTILINE)) is None: esl_itest.fail()
-if m.group(1) != '.x.x.x...x.x.x.x': esl_itest_fail()
+if m.group(1) != '.x.x.x...x.x.x.x': esl_itest.fail()
 
 r  = esl_itest.run(f'{easel} alimanip --dna --mask2rf {tmppfx}.mask2 {tmppfx}.sto')   # mask2 = rflen
 if (m := re.search(r'^#=GC RF\s+(\S+)', r.stdout, flags=re.MULTILINE)) is None: esl_itest.fail()
-if m.group(1) != '.xxxxx....xxxxx.': esl_itest_fail()
+if m.group(1) != '.xxxxx....xxxxx.': esl_itest.fail()
 
 # --m-keeprf
 r  = esl_itest.run(f'{easel} alimanip --dna --mask2rf {tmppfx}.mask1 --m-keeprf {tmppfx}.sto')   
 if (m := re.search(r'^#=GC RF\s+(\S+)', r.stdout, flags=re.MULTILINE)) is None: esl_itest.fail()
-if m.group(1) != '.b.d.f...h.j.l.n': esl_itest_fail()
+if m.group(1) != '.b.d.f...h.j.l.n': esl_itest.fail()
 
 # --num-all
 r  = esl_itest.run(f'{easel} alimanip --dna --num-all {tmppfx}.sto')   

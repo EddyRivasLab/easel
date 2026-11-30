@@ -67,7 +67,7 @@ if m := re.search(r'^Total # residues:\s+4602', r.stdout, flags=re.MULTILINE) ==
 # Format autodetection works on them too: by suffix (.fa.gz), by peeking (uniprot), and for MSAs.
 if shutil.which('gzip'):
     for (example, fmt, nres) in [ ('example-uniprot.fa',  'FASTA',     1293),
-                                  ('example-uniprot.dat', 'EMBL',      1293),
+                                  ('example-uniprot.dat', 'UniProt',   1293),
                                   ('example-pfam.sto',    'Stockholm', 4602) ]:
         gzfile = f'{tmppfx}.{example}.gz'
         with open(f'{srcdir}/testsuite/{example}', 'rb') as f_in, gzip.open(gzfile, 'wb') as f_out:
@@ -83,11 +83,11 @@ if m := re.search(r'^L\s+134 ', r.stdout, flags=re.MULTILINE) == None: esl_itest
 
 # -A : list the seqs/lengths/descriptions in seqfile
 r = esl_itest.run(f'{easel} seqstat -A {srcdir}/testsuite/example-uniprot.dat')
-if m := re.search(r'^DEF_RICCK\s+175\s+RecName: Full', r.stdout, flags=re.MULTILINE) == None: esl_itest.fail()
+if m := re.search(r'^sp\|A8EXV2\|DEF_RICCK\s+175\s+Peptide deformylase OS=', r.stdout, flags=re.MULTILINE) == None: esl_itest.fail()
 
 # -C : table of compositions of each seq in seqfile
 r = esl_itest.run(f'{easel} seqstat -C {srcdir}/testsuite/example-uniprot.dat')
-if m := re.search(r'^DEF_RICCK\s+175\s+9\s+1', r.stdout, flags=re.MULTILINE) == None: esl_itest.fail()
+if m := re.search(r'^sp\|A8EXV2\|DEF_RICCK\s+175\s+9\s+1', r.stdout, flags=re.MULTILINE) == None: esl_itest.fail()
 
 # Expanding -C with -x
 r = esl_itest.run(f'{easel} seqstat -Cx {srcdir}/testsuite/example-uniprot.dat')
@@ -98,7 +98,7 @@ r = esl_itest.run(f'{easel} seqstat -x {srcdir}/testsuite/example-uniprot.dat', 
 
 # -N : list the seq names in seqfile
 r = esl_itest.run(f'{easel} seqstat -N {srcdir}/testsuite/example-uniprot.dat')
-if m := re.search(r'^DEF_RICCK\s*$', r.stdout, flags=re.MULTILINE) == None: esl_itest.fail()
+if m := re.search(r'^sp\|A8EXV2\|DEF_RICCK\s*$', r.stdout, flags=re.MULTILINE) == None: esl_itest.fail()
 
 # only one of those options can be chosen
 opts = [ '-c', '-A', '-C', '-N' ]

@@ -1,0 +1,2396 @@
+ID   TGB1_PVSP               Reviewed;         227 AA.
+AC   P16650;
+DT   01-AUG-1990, integrated into UniProtKB/Swiss-Prot.
+DT   01-AUG-1990, sequence version 1.
+DT   28-JAN-2026, entry version 71.
+DE   RecName: Full=Movement and silencing protein TGBp1;
+DE   AltName: Full=25 kDa protein;
+DE   AltName: Full=Silencing suppressor P25;
+DE   AltName: Full=Triple gene block 1 protein;
+DE            Short=TGBp1;
+GN   ORFNames=ORF2;
+OS   Potato virus S (strain Peruvian).
+OC   Viruses; Riboviria; Orthornavirae; Kitrinoviricota; Alsuviricetes;
+OC   Tymovirales; Betaflexiviridae; Quinvirinae; Carlavirus;
+OC   Carlavirus sigmasolani; Potato virus S.
+OX   NCBI_TaxID=12170;
+OH   NCBI_TaxID=4113; Solanum tuberosum (Potato).
+RN   [1]
+RP   NUCLEOTIDE SEQUENCE [GENOMIC RNA].
+RX   PubMed=2732711; DOI=10.1099/0022-1317-70-5-1053;
+RA   Mackenzie D.J., Tremaine J.H., Stace-Smith R.;
+RT   "Organization and interviral homologies of the 3'-terminal portion of
+RT   potato virus S RNA.";
+RL   J. Gen. Virol. 70:1053-1063(1989).
+CC   -!- FUNCTION: Transports viral genome to neighboring plant cells directly
+CC       through plasmosdesmata, without any budding. The movement protein
+CC       allows efficient cell to cell propagation, by bypassing the host cell
+CC       wall barrier. Increases plasmodesma size exclusion limit. Acts as a
+CC       suppressor of RNA-mediated gene silencing, also known as post-
+CC       transcriptional gene silencing (PTGS), a mechanism of plant viral
+CC       defense that limits the accumulation of viral RNAs (By similarity).
+CC       {ECO:0000250}.
+CC   -!- SUBUNIT: Homodimer and homooligomer. Interacts with capsid protein.
+CC       Interacts with host AGO1; this interaction targets the host protein for
+CC       degradation, thereby suppressing the antiviral RNA silencing (By
+CC       similarity). {ECO:0000250}.
+CC   -!- SUBCELLULAR LOCATION: Host cytoplasm {ECO:0000250}.
+CC   -!- MISCELLANEOUS: TGBp1, TGBp2 and TGBp3 seem to act together for cell-to-
+CC       cell propagation. TGBp1 is the main movement protein that physically
+CC       cross the plasmodesma with the viral genome. TGBp2 and TGBp3 would
+CC       facilitate TGBp1 function.
+CC   -!- SIMILARITY: Belongs to the Tymovirales TGBp1 protein family.
+CC       {ECO:0000305}.
+CC   ---------------------------------------------------------------------------
+CC   Copyrighted by the UniProt Consortium, see https://www.uniprot.org/terms
+CC   Distributed under the Creative Commons Attribution (CC BY 4.0) License
+CC   ---------------------------------------------------------------------------
+DR   EMBL; D00461; BAA00351.1; -; Genomic_RNA.
+DR   PIR; JA0124; JA0124.
+DR   GO; GO:0030430; C:host cell cytoplasm; IEA:UniProtKB-SubCell.
+DR   GO; GO:0005524; F:ATP binding; IEA:InterPro.
+DR   GO; GO:0003723; F:RNA binding; IEA:UniProtKB-KW.
+DR   GO; GO:0052170; P:symbiont-mediated suppression of host innate immune response; IEA:UniProtKB-KW.
+DR   GO; GO:0046740; P:transport of virus in host, cell to cell; IEA:UniProtKB-KW.
+DR   InterPro; IPR027351; (+)RNA_virus_helicase_core_dom.
+DR   Pfam; PF01443; Viral_helicase1; 1.
+DR   PROSITE; PS51657; PSRV_HELICASE; 1.
+PE   3: Inferred from homology;
+KW   Host cytoplasm; Host-virus interaction;
+KW   Inhibition of host innate immune response by virus; RNA-binding;
+KW   Suppressor of RNA silencing; Transport; Viral immunoevasion;
+KW   Viral movement protein.
+FT   CHAIN           1..227
+FT                   /note="Movement and silencing protein TGBp1"
+FT                   /id="PRO_0000222579"
+FT   DOMAIN          1..131
+FT                   /note="(+)RNA virus helicase ATP-binding"
+FT   DOMAIN          132..227
+FT                   /note="(+)RNA virus helicase C-terminal"
+SQ   SEQUENCE   227 AA;  25107 MW;  373CAFDCD89C93E2 CRC64;
+     MDVFLQVLNK YKFERVSSTL NKPIVVHSVP GAGKSSAIRE LLKLDSRFEC ITRGRPDIPN
+     LEGAFIKAER SGESKLLLVD EYIEGPIPED AFAIFADPLQ STAVSPHRAH FIKTLSHRFG
+     KCTDSLLRDL GWDVQAEGQD SVQIADIFTV DPRETIVYFE PEVGELLRSH GVEASCIGEV
+     RGATFEHVTF VTSENSPLID KASAFQCLTR HTKSLLILCP DATYTAA
+//
+ID   IBPB_ECODH              Reviewed;         142 AA.
+AC   B1X9B6;
+DT   28-JUL-2009, integrated into UniProtKB/Swiss-Prot.
+DT   20-MAY-2008, sequence version 1.
+DT   04-NOV-2026, entry version 91.
+DE   RecName: Full=Small heat shock protein IbpB {ECO:0000255|HAMAP-Rule:MF_02001};
+DE   AltName: Full=16 kDa heat shock protein B {ECO:0000255|HAMAP-Rule:MF_02001};
+GN   Name=ibpB {ECO:0000255|HAMAP-Rule:MF_02001};
+GN   OrderedLocusNames=ECDH10B_3872;
+OS   Escherichia coli (strain K12 / DH10B).
+OC   Bacteria; Pseudomonadati; Pseudomonadota; Gammaproteobacteria;
+OC   Enterobacterales; Enterobacteriaceae; Escherichia.
+OX   NCBI_TaxID=316385;
+RN   [1]
+RP   NUCLEOTIDE SEQUENCE [LARGE SCALE GENOMIC DNA].
+RC   STRAIN=K12 / DH10B;
+RX   PubMed=18245285; DOI=10.1128/jb.01695-07;
+RA   Durfee T., Nelson R., Baldwin S., Plunkett G. III, Burland V., Mau B.,
+RA   Petrosino J.F., Qin X., Muzny D.M., Ayele M., Gibbs R.A., Csorgo B.,
+RA   Posfai G., Weinstock G.M., Blattner F.R.;
+RT   "The complete genome sequence of Escherichia coli DH10B: insights into the
+RT   biology of a laboratory workhorse.";
+RL   J. Bacteriol. 190:2597-2606(2008).
+CC   -!- FUNCTION: Associates with aggregated proteins, together with IbpA, to
+CC       stabilize and protect them from irreversible denaturation and extensive
+CC       proteolysis during heat shock and oxidative stress. Aggregated proteins
+CC       bound to the IbpAB complex are more efficiently refolded and
+CC       reactivated by the ATP-dependent chaperone systems ClpB and
+CC       DnaK/DnaJ/GrpE. Its activity is ATP-independent. {ECO:0000255|HAMAP-
+CC       Rule:MF_02001}.
+CC   -!- SUBUNIT: Homodimer. Forms homomultimers of about 100-150 subunits at
+CC       optimal growth temperatures. Conformation changes to oligomers at high
+CC       temperatures or high ionic concentrations. The decrease in size of the
+CC       multimers is accompanied by an increase in chaperone activity.
+CC       {ECO:0000255|HAMAP-Rule:MF_02001}.
+CC   -!- SUBCELLULAR LOCATION: Cytoplasm {ECO:0000255|HAMAP-Rule:MF_02001}.
+CC   -!- DOMAIN: The N- and C-terminal flexible termini are involved in
+CC       oligomerization and in the binding of non-native substrate proteins,
+CC       and are essential for chaperone activity. {ECO:0000255|HAMAP-
+CC       Rule:MF_02001}.
+CC   -!- SIMILARITY: Belongs to the small heat shock protein (HSP20) family.
+CC       {ECO:0000255|HAMAP-Rule:MF_02001, ECO:0000255|PROSITE-
+CC       ProRule:PRU00285}.
+CC   ---------------------------------------------------------------------------
+CC   Copyrighted by the UniProt Consortium, see https://www.uniprot.org/terms
+CC   Distributed under the Creative Commons Attribution (CC BY 4.0) License
+CC   ---------------------------------------------------------------------------
+DR   EMBL; CP000948; ACB04732.1; -; Genomic_DNA.
+DR   RefSeq; WP_001243431.1; NC_010473.1.
+DR   AlphaFoldDB; B1X9B6; -.
+DR   SMR; B1X9B6; -.
+DR   GeneID; 67174734; -.
+DR   GeneID; 93778427; -.
+DR   KEGG; ecd:ECDH10B_3872; -.
+DR   HOGENOM; CLU_046737_4_2_6; -.
+DR   OMA; AMPHTID; -.
+DR   AbasyAtlas; B1X9B6; -.
+DR   GO; GO:0005737; C:cytoplasm; IEA:UniProtKB-SubCell.
+DR   GO; GO:0050821; P:protein stabilization; IEA:UniProtKB-UniRule.
+DR   CDD; cd06470; ACD_IbpA-B_like; 1.
+DR   FunFam; 2.60.40.790:FF:000005; Small heat shock protein IbpB; 1.
+DR   Gene3D; 2.60.40.790; -; 1.
+DR   HAMAP; MF_02001; HSP20_IbpB; 1.
+DR   InterPro; IPR002068; A-crystallin/Hsp20_dom.
+DR   InterPro; IPR037913; ACD_IbpA/B.
+DR   InterPro; IPR008978; HSP20-like_chaperone.
+DR   InterPro; IPR022848; HSP20_IbpB.
+DR   NCBIfam; NF008618; ibpB; 1.
+DR   PANTHER; PTHR47062; -; 1.
+DR   PANTHER; PTHR47062:SF2; SMALL HEAT SHOCK PROTEIN IBPB; 1.
+DR   Pfam; PF00011; HSP20; 1.
+DR   SUPFAM; SSF49764; HSP20-like chaperones; 1.
+DR   PROSITE; PS01031; SHSP; 1.
+PE   3: Inferred from homology;
+KW   Chaperone; Cytoplasm; Stress response.
+FT   CHAIN           1..142
+FT                   /note="Small heat shock protein IbpB"
+FT                   /id="PRO_1000189102"
+FT   DOMAIN          26..137
+FT                   /note="sHSP"
+FT                   /evidence="ECO:0000255|PROSITE-ProRule:PRU00285"
+SQ   SEQUENCE   142 AA;  16093 MW;  7666BB1BDB8A673A CRC64;
+     MRNFDLSPLM RQWIGFDKLA NALQNAGESQ SFPPYNIEKS DDNHYRITLA LAGFRQEDLE
+     IQLEGTRLSV KGTPEQPKEE KKWLHQGLMN QPFSLSFTLA ENMEVSGATF VNGLLHIDLI
+     RNEPEPIAAQ RIAISERPAL NS
+//
+ID   ASSY_THET8              Reviewed;         400 AA.
+AC   P59846; Q5SLK9;
+DT   19-SEP-2003, integrated into UniProtKB/Swiss-Prot.
+DT   19-SEP-2003, sequence version 1.
+DT   04-NOV-2026, entry version 139.
+DE   RecName: Full=Argininosuccinate synthase {ECO:0000255|HAMAP-Rule:MF_00005};
+DE            EC=6.3.4.5 {ECO:0000255|HAMAP-Rule:MF_00005};
+DE   AltName: Full=Citrulline--aspartate ligase {ECO:0000255|HAMAP-Rule:MF_00005};
+GN   Name=argG {ECO:0000255|HAMAP-Rule:MF_00005}; OrderedLocusNames=TTHA0284;
+OS   Thermus thermophilus (strain ATCC 27634 / DSM 579 / HB8).
+OC   Bacteria; Thermotogati; Deinococcota; Deinococci; Thermales; Thermaceae;
+OC   Thermus.
+OX   NCBI_TaxID=300852;
+RN   [1]
+RP   NUCLEOTIDE SEQUENCE [LARGE SCALE GENOMIC DNA].
+RC   STRAIN=ATCC 27634 / DSM 579 / HB8;
+RA   Masui R., Kurokawa K., Nakagawa N., Tokunaga F., Koyama Y., Shibata T.,
+RA   Oshima T., Yokoyama S., Yasunaga T., Kuramitsu S.;
+RT   "Complete genome sequence of Thermus thermophilus HB8.";
+RL   Submitted (NOV-2004) to the EMBL/GenBank/DDBJ databases.
+RN   [2]
+RP   X-RAY CRYSTALLOGRAPHY IN COMPLEX WITH ATP AND SUBSTRATE ANALOGS, AND
+RP   SUBUNIT.
+RX   PubMed=11844799; DOI=10.1074/jbc.m112430200;
+RA   Goto M., Nakajima Y., Hirotsu K.;
+RT   "Crystal structure of argininosuccinate synthetase from Thermus
+RT   thermophilus HB8. Structural basis for the catalytic action.";
+RL   J. Biol. Chem. 277:15890-15896(2002).
+RN   [3]
+RP   X-RAY CRYSTALLOGRAPHY IN COMPLEX WITH ATP AND SUBSTRATES, AND SUBUNIT.
+RX   PubMed=12684518; DOI=10.1074/jbc.m213198200;
+RA   Goto M., Omi R., Miyahara I., Sugahara M., Hirotsu K.;
+RT   "Structures of argininosuccinate synthetase in enzyme-ATP substrates and
+RT   enzyme-AMP product forms: stereochemistry of the catalytic reaction.";
+RL   J. Biol. Chem. 278:22964-22971(2003).
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=L-citrulline + L-aspartate + ATP = 2-(N(omega)-L-
+CC         arginino)succinate + AMP + diphosphate + H(+); Xref=Rhea:RHEA:10932,
+CC         ChEBI:CHEBI:15378, ChEBI:CHEBI:29991, ChEBI:CHEBI:30616,
+CC         ChEBI:CHEBI:33019, ChEBI:CHEBI:57472, ChEBI:CHEBI:57743,
+CC         ChEBI:CHEBI:456215; EC=6.3.4.5; Evidence={ECO:0000255|HAMAP-
+CC         Rule:MF_00005};
+CC   -!- PATHWAY: Amino-acid biosynthesis; L-arginine biosynthesis; L-arginine
+CC       from L-ornithine and carbamoyl phosphate: step 2/3. {ECO:0000255|HAMAP-
+CC       Rule:MF_00005}.
+CC   -!- SUBUNIT: Homotetramer. {ECO:0000255|HAMAP-Rule:MF_00005,
+CC       ECO:0000269|PubMed:11844799, ECO:0000269|PubMed:12684518}.
+CC   -!- SUBCELLULAR LOCATION: Cytoplasm {ECO:0000305}.
+CC   -!- SIMILARITY: Belongs to the argininosuccinate synthase family. Type 1
+CC       subfamily. {ECO:0000255|HAMAP-Rule:MF_00005}.
+CC   ---------------------------------------------------------------------------
+CC   Copyrighted by the UniProt Consortium, see https://www.uniprot.org/terms
+CC   Distributed under the Creative Commons Attribution (CC BY 4.0) License
+CC   ---------------------------------------------------------------------------
+DR   EMBL; AP008226; BAD70107.1; -; Genomic_DNA.
+DR   RefSeq; WP_011227831.1; NC_006461.1.
+DR   PDB; 1J1Z; X-ray; 2.10 A; A/B/C/D=1-400.
+DR   PDB; 1J20; X-ray; 2.00 A; A/B/C/D=1-400.
+DR   PDB; 1J21; X-ray; 2.20 A; A/B/C/D=1-400.
+DR   PDB; 1KH1; X-ray; 2.30 A; A/B/C/D=1-400.
+DR   PDB; 1KH2; X-ray; 2.30 A; A/B/C/D=1-400.
+DR   PDB; 1KH3; X-ray; 2.15 A; A/B/C/D=1-400.
+DR   PDB; 1KOR; X-ray; 1.95 A; A/B/C/D=1-400.
+DR   AlphaFoldDB; P59846; -.
+DR   SMR; P59846; -.
+DR   DrugBank; DB02267; Argininosuccinate.
+DR   DrugBank; DB04395; Phosphoaminophosphonic Acid-Adenylate Ester.
+DR   EnsemblBacteria; BAD70107; BAD70107; BAD70107.
+DR   GeneID; 3168176; -.
+DR   KEGG; ttj:TTHA0284; -.
+DR   PATRIC; fig|300852.9.peg.284; -.
+DR   eggNOG; COG0137; Bacteria.
+DR   HOGENOM; CLU_032784_4_2_0; -.
+DR   OMA; AACFQKM; -.
+DR   PhylomeDB; P59846; -.
+DR   BRENDA; 6.3.4.5; 2305.
+DR   UniPathway; UPA00068; UER00113.
+DR   EvolutionaryTrace; P59846; -.
+DR   Proteomes; UP000000532; Chromosome.
+DR   GO; GO:0005737; C:cytoplasm; IEA:UniProtKB-SubCell.
+DR   GO; GO:0004055; F:argininosuccinate synthase activity; IEA:UniProtKB-UniRule.
+DR   GO; GO:0005524; F:ATP binding; IEA:UniProtKB-UniRule.
+DR   GO; GO:0006526; P:L-arginine biosynthetic process; IEA:UniProtKB-UniRule.
+DR   GO; GO:0000050; P:urea cycle; IEA:TreeGrafter.
+DR   CDD; cd01999; ASS; 1.
+DR   FunFam; 3.40.50.620:FF:000019; Argininosuccinate synthase; 1.
+DR   FunFam; 3.90.1260.10:FF:000007; Argininosuccinate synthase; 1.
+DR   Gene3D; 3.90.1260.10; Argininosuccinate synthetase, chain A, domain 2; 1.
+DR   Gene3D; 3.40.50.620; HUPs; 1.
+DR   Gene3D; 1.20.5.470; Single helix bin; 1.
+DR   HAMAP; MF_00005; Arg_succ_synth_type1; 1.
+DR   InterPro; IPR048268; Arginosuc_syn_C.
+DR   InterPro; IPR048267; Arginosuc_syn_N.
+DR   InterPro; IPR001518; Arginosuc_synth.
+DR   InterPro; IPR018223; Arginosuc_synth_CS.
+DR   InterPro; IPR023434; Arginosuc_synth_type_1_subfam.
+DR   InterPro; IPR024074; AS_cat/multimer_dom_body.
+DR   InterPro; IPR014729; Rossmann-like_a/b/a_fold.
+DR   NCBIfam; TIGR00032; argG; 1.
+DR   NCBIfam; NF001770; PRK00509.1; 1.
+DR   PANTHER; PTHR11587; ARGININOSUCCINATE SYNTHASE; 1.
+DR   PANTHER; PTHR11587:SF2; ARGININOSUCCINATE SYNTHASE; 1.
+DR   Pfam; PF20979; Arginosuc_syn_C; 1.
+DR   Pfam; PF00764; Arginosuc_synth; 1.
+DR   SUPFAM; SSF52402; Adenine nucleotide alpha hydrolases-like; 1.
+DR   SUPFAM; SSF69864; Argininosuccinate synthetase, C-terminal domain; 1.
+DR   PROSITE; PS00564; ARGININOSUCCIN_SYN_1; 1.
+DR   PROSITE; PS00565; ARGININOSUCCIN_SYN_2; 1.
+PE   1: Evidence at protein level;
+KW   3D-structure; Amino-acid biosynthesis; Arginine biosynthesis; ATP-binding;
+KW   Cytoplasm; Ligase; Nucleotide-binding; Reference proteome.
+FT   CHAIN           1..400
+FT                   /note="Argininosuccinate synthase"
+FT                   /id="PRO_0000148658"
+FT   BINDING         6..14
+FT                   /ligand="ATP"
+FT                   /ligand_id="ChEBI:CHEBI:30616"
+FT                   /evidence="ECO:0000255|HAMAP-Rule:MF_00005,
+FT                   ECO:0000269|PubMed:11844799, ECO:0000269|PubMed:12684518"
+FT   BINDING         33
+FT                   /ligand="ATP"
+FT                   /ligand_id="ChEBI:CHEBI:30616"
+FT                   /evidence="ECO:0000255|HAMAP-Rule:MF_00005,
+FT                   ECO:0000269|PubMed:11844799, ECO:0000269|PubMed:12684518"
+FT   BINDING         84
+FT                   /ligand="L-citrulline"
+FT                   /ligand_id="ChEBI:CHEBI:57743"
+FT   BINDING         89
+FT                   /ligand="L-citrulline"
+FT                   /ligand_id="ChEBI:CHEBI:57743"
+FT   BINDING         114
+FT                   /ligand="ATP"
+FT                   /ligand_id="ChEBI:CHEBI:30616"
+FT                   /evidence="ECO:0000255|HAMAP-Rule:MF_00005,
+FT                   ECO:0000269|PubMed:11844799, ECO:0000269|PubMed:12684518"
+FT   BINDING         116
+FT                   /ligand="L-aspartate"
+FT                   /ligand_id="ChEBI:CHEBI:29991"
+FT   BINDING         120
+FT                   /ligand="L-aspartate"
+FT                   /ligand_id="ChEBI:CHEBI:29991"
+FT   BINDING         120
+FT                   /ligand="L-citrulline"
+FT                   /ligand_id="ChEBI:CHEBI:57743"
+FT   BINDING         121
+FT                   /ligand="L-aspartate"
+FT                   /ligand_id="ChEBI:CHEBI:29991"
+FT   BINDING         124
+FT                   /ligand="L-citrulline"
+FT                   /ligand_id="ChEBI:CHEBI:57743"
+FT   BINDING         173
+FT                   /ligand="L-citrulline"
+FT                   /ligand_id="ChEBI:CHEBI:57743"
+FT   BINDING         182
+FT                   /ligand="L-citrulline"
+FT                   /ligand_id="ChEBI:CHEBI:57743"
+FT   BINDING         258
+FT                   /ligand="L-citrulline"
+FT                   /ligand_id="ChEBI:CHEBI:57743"
+FT   BINDING         270
+FT                   /ligand="L-citrulline"
+FT                   /ligand_id="ChEBI:CHEBI:57743"
+FT   STRAND          2..6
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   HELIX           11..24
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   STRAND          27..36
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   HELIX           41..51
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   STRAND          54..60
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   HELIX           62..65
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   HELIX           66..70
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   HELIX           71..75
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   TURN            81..83
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   TURN            87..90
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   HELIX           91..106
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   STRAND          109..112
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   STRAND          117..120
+FT                   /evidence="ECO:0007829|PDB:1J21"
+FT   HELIX           121..132
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   STRAND          137..139
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   HELIX           141..143
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   HELIX           150..159
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   STRAND          173..176
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   STRAND          181..185
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   HELIX           186..189
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   STRAND          201..203
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   HELIX           206..208
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   STRAND          214..221
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   STRAND          224..228
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   HELIX           235..248
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   STRAND          253..259
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   STRAND          265..271
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   HELIX           273..289
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   HELIX           292..311
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   STRAND          314..316
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   HELIX           317..330
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   STRAND          335..342
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   STRAND          345..352
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   HELIX           360..362
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+FT   HELIX           373..394
+FT                   /evidence="ECO:0007829|PDB:1KOR"
+SQ   SEQUENCE   400 AA;  44816 MW;  A4DAC90A7C5185C6 CRC64;
+     MKIVLAYSGG LDTSIILKWL KETYRAEVIA FTADIGQGEE VEEAREKALR TGASKAIALD
+     LKEEFVRDFV FPMMRAGAVY EGYYLLGTSI ARPLIAKHLV RIAEEEGAEA IAHGATGKGN
+     DQVRFELTAY ALKPDIKVIA PWREWSFQGR KEMIAYAEAH GIPVPVTQEK PYSMDANLLH
+     ISYEGGVLED PWAEPPKGMF RMTQDPEEAP DAPEYVEVEF FEGDPVAVNG ERLSPAALLQ
+     RLNEIGGRHG VGRVDIVENR FVGMKSRGVY ETPGGTILYH ARRAVESLTL DREVLHQRDM
+     LSPKYAELVY YGFWYAPERE ALQAYFDHVA RSVTGVARLK LYKGNVYVVG RKAPKSLYRQ
+     DLVSFDEAGG YDQKDAEGFI KIQALRLRVR ALVEREGHGA
+//
+ID   A0A8S0M502_HUMAN        Unreviewed;       805 AA.
+AC   A0A8S0M502;
+DT   12-OCT-2022, integrated into UniProtKB/TrEMBL.
+DT   12-OCT-2022, sequence version 1.
+DT   04-NOV-2026, entry version 19.
+DE   RecName: Full=Angiotensin-converting enzyme {ECO:0000256|RuleBase:RU361144};
+DE            EC=3.4.-.- {ECO:0000256|RuleBase:RU361144};
+GN   Name=ACE2 {ECO:0000313|EMBL:BDH16358.1};
+OS   Homo sapiens (Human).
+OC   Eukaryota; Metazoa; Chordata; Craniata; Vertebrata; Euteleostomi; Mammalia;
+OC   Eutheria; Euarchontoglires; Primates; Haplorrhini; Catarrhini; Hominidae;
+OC   Homo.
+OX   NCBI_TaxID=9606 {ECO:0000313|EMBL:BDH16358.1};
+RN   [1] {ECO:0000313|EMBL:BDH16358.1}
+RP   NUCLEOTIDE SEQUENCE.
+RC   STRAIN=Human lung cDNA library {ECO:0000313|EMBL:BDH16358.1};
+RX   DOI=10.1128/JVI.01143-07.;
+RA   Fukushi S., Mizutani T., Sakai K., Saijo M., Taguchi F., Yokoyama M.,
+RA   Kurane I., Morikawa S.;
+RT   "Amino acid substitutions in the s2 region enhance severe acute respiratory
+RT   syndrome coronavirus infectivity in rat angiotensin-converting enzyme 2-
+RT   expressing cells.";
+RL   J. Virol. 81:10831-10834(2022).
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=[Pyr1]apelin-13 + H2O = [Pyr1]apelin-12 + L-phenylalanine;
+CC         Xref=Rhea:RHEA:63604, ChEBI:CHEBI:15377, ChEBI:CHEBI:58095,
+CC         ChEBI:CHEBI:147415, ChEBI:CHEBI:147416;
+CC         Evidence={ECO:0000256|ARBA:ARBA00051552};
+CC       PhysiologicalDirection=left-to-right; Xref=Rhea:RHEA:63605;
+CC         Evidence={ECO:0000256|ARBA:ARBA00051552};
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=angiotensin I + H2O = angiotensin-(1-9) + L-leucine;
+CC         Xref=Rhea:RHEA:63532, ChEBI:CHEBI:15377, ChEBI:CHEBI:57427,
+CC         ChEBI:CHEBI:147350, ChEBI:CHEBI:147351;
+CC         Evidence={ECO:0000256|ARBA:ARBA00000796};
+CC       PhysiologicalDirection=left-to-right; Xref=Rhea:RHEA:63533;
+CC         Evidence={ECO:0000256|ARBA:ARBA00000796};
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=angiotensin II + H2O = angiotensin-(1-7) + L-phenylalanine;
+CC         Xref=Rhea:RHEA:26554, ChEBI:CHEBI:15377, ChEBI:CHEBI:58095,
+CC         ChEBI:CHEBI:58506, ChEBI:CHEBI:58922; EC=3.4.17.23;
+CC         Evidence={ECO:0000256|ARBA:ARBA00001502};
+CC       PhysiologicalDirection=left-to-right; Xref=Rhea:RHEA:26555;
+CC         Evidence={ECO:0000256|ARBA:ARBA00001502};
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=apelin-13 + H2O = apelin-12 + L-phenylalanine;
+CC         Xref=Rhea:RHEA:63564, ChEBI:CHEBI:15377, ChEBI:CHEBI:58095,
+CC         ChEBI:CHEBI:147395, ChEBI:CHEBI:147396;
+CC         Evidence={ECO:0000256|ARBA:ARBA00050676};
+CC       PhysiologicalDirection=left-to-right; Xref=Rhea:RHEA:63565;
+CC         Evidence={ECO:0000256|ARBA:ARBA00050676};
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=apelin-17 + H2O = apelin-16 + L-phenylalanine;
+CC         Xref=Rhea:RHEA:63608, ChEBI:CHEBI:15377, ChEBI:CHEBI:58095,
+CC         ChEBI:CHEBI:147421, ChEBI:CHEBI:147422;
+CC         Evidence={ECO:0000256|ARBA:ARBA00050287};
+CC       PhysiologicalDirection=left-to-right; Xref=Rhea:RHEA:63609;
+CC         Evidence={ECO:0000256|ARBA:ARBA00050287};
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=bradykinin(1-8) + H2O = bradykinin(1-7) + L-phenylalanine;
+CC         Xref=Rhea:RHEA:63536, ChEBI:CHEBI:15377, ChEBI:CHEBI:58095,
+CC         ChEBI:CHEBI:133069, ChEBI:CHEBI:147352;
+CC         Evidence={ECO:0000256|ARBA:ARBA00052474};
+CC       PhysiologicalDirection=left-to-right; Xref=Rhea:RHEA:63537;
+CC         Evidence={ECO:0000256|ARBA:ARBA00052474};
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=dynorphin A-(1-13) + H2O = dynorphin A-(1-12) + L-lysine;
+CC         Xref=Rhea:RHEA:63556, ChEBI:CHEBI:15377, ChEBI:CHEBI:32551,
+CC         ChEBI:CHEBI:147381, ChEBI:CHEBI:147383;
+CC         Evidence={ECO:0000256|ARBA:ARBA00050289};
+CC       PhysiologicalDirection=left-to-right; Xref=Rhea:RHEA:63557;
+CC         Evidence={ECO:0000256|ARBA:ARBA00050289};
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=kinetensin + H2O = kinetensin-(1-8) + L-leucine;
+CC         Xref=Rhea:RHEA:63544, ChEBI:CHEBI:15377, ChEBI:CHEBI:57427,
+CC         ChEBI:CHEBI:147364, ChEBI:CHEBI:147365;
+CC         Evidence={ECO:0000256|ARBA:ARBA00050348};
+CC       PhysiologicalDirection=left-to-right; Xref=Rhea:RHEA:63545;
+CC         Evidence={ECO:0000256|ARBA:ARBA00050348};
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=neurotensin + H2O = neurotensin-(1-12) + L-leucine;
+CC         Xref=Rhea:RHEA:63540, ChEBI:CHEBI:15377, ChEBI:CHEBI:57427,
+CC         ChEBI:CHEBI:147362, ChEBI:CHEBI:147363;
+CC         Evidence={ECO:0000256|ARBA:ARBA00052322};
+CC       PhysiologicalDirection=left-to-right; Xref=Rhea:RHEA:63541;
+CC         Evidence={ECO:0000256|ARBA:ARBA00052322};
+CC   -!- COFACTOR:
+CC       Name=Zn(2+); Xref=ChEBI:CHEBI:29105;
+CC         Evidence={ECO:0000256|RuleBase:RU361144};
+CC       Note=Binds 1 zinc ion per subunit. {ECO:0000256|RuleBase:RU361144};
+CC   -!- COFACTOR:
+CC       Name=chloride; Xref=ChEBI:CHEBI:17996;
+CC         Evidence={ECO:0000256|ARBA:ARBA00001923};
+CC   -!- SUBUNIT: Homodimer. Interacts with the catalytically active form of
+CC       TMPRSS2. Interacts with SLC6A19; this interaction is essential for
+CC       expression and function of SLC6A19 in intestine. Interacts with
+CC       ITGA5:ITGB1. Probably interacts (via endocytic sorting signal motif)
+CC       with AP2M1; the interaction is inhibited by phosphorylation of Tyr-781.
+CC       Interacts (via PDZ-binding motif) with NHERF1 (via PDZ domains); the
+CC       interaction may enhance ACE2 membrane residence.
+CC       {ECO:0000256|ARBA:ARBA00063223}.
+CC   -!- SUBCELLULAR LOCATION: Apical cell membrane
+CC       {ECO:0000256|ARBA:ARBA00004221}. Cell membrane
+CC       {ECO:0000256|ARBA:ARBA00004251, ECO:0000256|PROSITE-ProRule:PRU01354};
+CC       Single-pass type I membrane protein {ECO:0000256|ARBA:ARBA00004251,
+CC       ECO:0000256|PROSITE-ProRule:PRU01354}. Cell projection, cilium
+CC       {ECO:0000256|ARBA:ARBA00004138}. Cytoplasm
+CC       {ECO:0000256|ARBA:ARBA00004496}. Secreted
+CC       {ECO:0000256|ARBA:ARBA00004613}.
+CC   -!- SIMILARITY: Belongs to the peptidase M2 family.
+CC       {ECO:0000256|ARBA:ARBA00008139, ECO:0000256|PROSITE-ProRule:PRU01355,
+CC       ECO:0000256|RuleBase:RU361144}.
+CC   -!- CAUTION: Lacks conserved residue(s) required for the propagation of
+CC       feature annotation. {ECO:0000256|PROSITE-ProRule:PRU01355}.
+CC   ---------------------------------------------------------------------------
+CC   Copyrighted by the UniProt Consortium, see https://www.uniprot.org/terms
+CC   Distributed under the Creative Commons Attribution (CC BY 4.0) License
+CC   ---------------------------------------------------------------------------
+DR   EMBL; LC698008; BDH16358.1; -; mRNA.
+DR   AlphaFoldDB; A0A8S0M502; -.
+DR   SMR; A0A8S0M502; -.
+DR   GlyCosmos; A0A8S0M502; 3 sites, No reported glycans.
+DR   PeptideAtlas; A0A8S0M502; -.
+DR   OMA; AAMWNSP; -.
+DR   OrthoDB; 10029630at2759; -.
+DR   GO; GO:0016324; C:apical plasma membrane; IEA:UniProtKB-SubCell.
+DR   GO; GO:0005929; C:cilium; IEA:UniProtKB-SubCell.
+DR   GO; GO:0005737; C:cytoplasm; IEA:UniProtKB-SubCell.
+DR   GO; GO:0005576; C:extracellular region; IEA:UniProtKB-SubCell.
+DR   GO; GO:0004180; F:carboxypeptidase activity; IEA:UniProtKB-ARBA.
+DR   GO; GO:0008237; F:metallopeptidase activity; IEA:InterPro.
+DR   GO; GO:0008241; F:peptidyl-dipeptidase activity; IEA:InterPro.
+DR   GO; GO:0006508; P:proteolysis; IEA:InterPro.
+DR   CDD; cd06461; M2_ACE; 1.
+DR   FunFam; 1.10.1370.30:FF:000001; Angiotensin-converting enzyme; 1.
+DR   Gene3D; 1.10.1370.30; -; 1.
+DR   InterPro; IPR031588; Collectrin_dom.
+DR   InterPro; IPR001548; Peptidase_M2.
+DR   PANTHER; PTHR10514; ANGIOTENSIN-CONVERTING ENZYME; 1.
+DR   PANTHER; PTHR10514:SF24; ANGIOTENSIN-CONVERTING ENZYME 2; 1.
+DR   Pfam; PF16959; Collectrin; 1.
+DR   Pfam; PF01401; Peptidase_M2; 1.
+DR   PRINTS; PR00791; PEPDIPTASEA.
+DR   SUPFAM; SSF55486; Metalloproteases ('zincins'), catalytic domain; 1.
+DR   PROSITE; PS52010; COLLECTRIN_LIKE; 1.
+DR   PROSITE; PS52011; PEPTIDASE_M2; 1.
+PE   2: Evidence at transcript level;
+KW   Carboxypeptidase {ECO:0000256|ARBA:ARBA00022645,
+KW   ECO:0000256|RuleBase:RU361144};
+KW   Cell membrane {ECO:0000256|ARBA:ARBA00022475, ECO:0000256|PROSITE-
+KW   ProRule:PRU01354}; Cell projection {ECO:0000256|ARBA:ARBA00023273};
+KW   Chloride {ECO:0000256|ARBA:ARBA00023214};
+KW   Cytoplasm {ECO:0000256|ARBA:ARBA00022490};
+KW   Disulfide bond {ECO:0000256|ARBA:ARBA00023157,
+KW   ECO:0000256|PIRSR:PIRSR601548-4};
+KW   Glycoprotein {ECO:0000256|ARBA:ARBA00023180, ECO:0000256|PIRSR:PIRSR601548-
+KW   10};
+KW   Hydrolase {ECO:0000256|ARBA:ARBA00022801, ECO:0000256|RuleBase:RU361144};
+KW   Membrane {ECO:0000256|ARBA:ARBA00023136, ECO:0000256|PROSITE-
+KW   ProRule:PRU01354};
+KW   Metal-binding {ECO:0000256|ARBA:ARBA00022723,
+KW   ECO:0000256|PIRSR:PIRSR601548-3};
+KW   Metalloprotease {ECO:0000256|ARBA:ARBA00023049,
+KW   ECO:0000256|RuleBase:RU361144};
+KW   Phosphoprotein {ECO:0000256|ARBA:ARBA00022553};
+KW   Protease {ECO:0000256|ARBA:ARBA00022670, ECO:0000256|RuleBase:RU361144};
+KW   Secreted {ECO:0000256|ARBA:ARBA00022525};
+KW   Signal {ECO:0000256|ARBA:ARBA00022729, ECO:0000256|SAM:SignalP};
+KW   Transmembrane {ECO:0000256|ARBA:ARBA00022692, ECO:0000256|PROSITE-
+KW   ProRule:PRU01354};
+KW   Transmembrane helix {ECO:0000256|ARBA:ARBA00022989, ECO:0000256|PROSITE-
+KW   ProRule:PRU01354};
+KW   Zinc {ECO:0000256|ARBA:ARBA00022833, ECO:0000256|PIRSR:PIRSR601548-3}.
+FT   SIGNAL          1..17
+FT                   /evidence="ECO:0000256|SAM:SignalP"
+FT   CHAIN           18..805
+FT                   /note="Angiotensin-converting enzyme"
+FT                   /evidence="ECO:0000256|SAM:SignalP"
+FT                   /id="PRO_5035841938"
+FT   TRANSMEM        741..765
+FT                   /note="Helical"
+FT                   /evidence="ECO:0000256|SAM:Phobius"
+FT   DOMAIN          614..805
+FT                   /note="Collectrin-like"
+FT                   /evidence="ECO:0000259|PROSITE:PS52010"
+FT   REGION          772..805
+FT                   /note="Disordered"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        789..805
+FT                   /note="Polar residues"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   ACT_SITE        375
+FT                   /note="Proton acceptor 1"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR601548-1"
+FT   ACT_SITE        375
+FT                   /note="Proton acceptor 2"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR601548-11"
+FT   ACT_SITE        505
+FT                   /note="Proton donor 1"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR601548-1"
+FT   ACT_SITE        505
+FT                   /note="Proton donor 2"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR601548-11"
+FT   BINDING         207
+FT                   /ligand="chloride"
+FT                   /ligand_id="ChEBI:CHEBI:17996"
+FT                   /ligand_label="1"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR601548-2"
+FT   BINDING         374
+FT                   /ligand="Zn(2+)"
+FT                   /ligand_id="ChEBI:CHEBI:29105"
+FT                   /ligand_label="1"
+FT                   /ligand_note="catalytic"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR601548-3"
+FT   BINDING         374
+FT                   /ligand="Zn(2+)"
+FT                   /ligand_id="ChEBI:CHEBI:29105"
+FT                   /ligand_label="2"
+FT                   /ligand_note="catalytic"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR601548-8"
+FT   BINDING         378
+FT                   /ligand="Zn(2+)"
+FT                   /ligand_id="ChEBI:CHEBI:29105"
+FT                   /ligand_label="1"
+FT                   /ligand_note="catalytic"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR601548-3"
+FT   BINDING         378
+FT                   /ligand="Zn(2+)"
+FT                   /ligand_id="ChEBI:CHEBI:29105"
+FT                   /ligand_label="2"
+FT                   /ligand_note="catalytic"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR601548-8"
+FT   BINDING         402
+FT                   /ligand="Zn(2+)"
+FT                   /ligand_id="ChEBI:CHEBI:29105"
+FT                   /ligand_label="1"
+FT                   /ligand_note="catalytic"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR601548-3"
+FT   BINDING         402
+FT                   /ligand="Zn(2+)"
+FT                   /ligand_id="ChEBI:CHEBI:29105"
+FT                   /ligand_label="2"
+FT                   /ligand_note="catalytic"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR601548-8"
+FT   BINDING         514
+FT                   /ligand="chloride"
+FT                   /ligand_id="ChEBI:CHEBI:17996"
+FT                   /ligand_label="1"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR601548-2"
+FT   CARBOHYD        53
+FT                   /note="N-linked (GlcNAc...) asparagine"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR601548-10"
+FT   CARBOHYD        90
+FT                   /note="N-linked (GlcNAc...) (complex) asparagine"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR601548-10"
+FT   CARBOHYD        578
+FT                   /note="N-linked (GlcNAc...) asparagine; partial"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR601548-10"
+FT   DISULFID        133..141
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR601548-4,
+FT                   ECO:0000256|PROSITE-ProRule:PRU01355"
+FT   DISULFID        344..361
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR601548-4"
+FT   DISULFID        530..542
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR601548-4"
+SQ   SEQUENCE   805 AA;  92491 MW;  4B7EC9864426DE42 CRC64;
+     MSSSSWLLLS LVAVTAAQST IEEQAKTFLD KFNHEAEDLF YQSSLASWNY NTNITEENVQ
+     NMNNAGDKWS AFLKEQSTLV QMYPLQEIQN LTVKLQLQAL QQNGSSVLSE DKSKRLNTIL
+     NTMSTIYSTG KVCNPDNPQE CLLLEPGLNE IMANSLDYNE RLWAWESWRS EVGKQLRPLY
+     EEYVVLKNEM ARANHYEDYG DYWRGDYEVN GVDGYDYSRG QLIEDVEHTF EEIKPLYEHL
+     HAYVRAKLMN AYPSYISPIG CLPAHLLGDM WGRFWTNLYS LTVPFGQKPN IDVTDAMVDQ
+     AWDAQRIFKE AEKFFVSVGL PNMTQGFWEN SMLTDPGNVQ KAVCHPTAWD LGKGDFRILM
+     CTKVTMDDFL TAHHEMGHIQ YDMAYAAQPF LLRNGANEGF HEAVGEIMSL SAATPKHLKS
+     IGLLSPDFQE DNETEINFLL KQALTIVGTL PFTYMLEKWR WMVFKGEIPK DQWMKKWWEM
+     KREIVGVVEP VPHDETYCDP ASLFHVSNDY SFIRYYTRTL YQFQFQEALC QAAKHEGPLH
+     KCDISNSTEA GQKLFNMLRL GKSEPWTLAL ENVVGAKNMN VRPLLNYFEP LFTWLKDQNK
+     NSFVGWSTDW SPYADQSIKV RISLKSALGD KAYEWNDNEM YLFRSSVAYA MRQYFLKVKN
+     QMILFGEEDV RVANLKPRIS FNFFVTAPKN VSDIIPRTEV EKAIRMSRSR INDAFRLNDN
+     SLEFLGIQPT LGPPNQPPVS IWLIVFGVVM GVIVVGIVIL IFTGIRDRKK KNKARSGENP
+     YASIDISKGE NNPGFQNTDD VQTSF
+//
+ID   A0A024R1X5_HUMAN        Unreviewed;       450 AA.
+AC   A0A024R1X5;
+DT   09-JUL-2014, integrated into UniProtKB/TrEMBL.
+DT   09-JUL-2014, sequence version 1.
+DT   04-NOV-2026, entry version 85.
+DE   RecName: Full=Beclin-1 {ECO:0000256|ARBA:ARBA00018490, ECO:0000256|RuleBase:RU367123};
+GN   Name=BECN1 {ECO:0000313|EMBL:EAW60889.1};
+GN   ORFNames=hCG_16958 {ECO:0000313|EMBL:EAW60889.1};
+OS   Homo sapiens (Human).
+OC   Eukaryota; Metazoa; Chordata; Craniata; Vertebrata; Euteleostomi; Mammalia;
+OC   Eutheria; Euarchontoglires; Primates; Haplorrhini; Catarrhini; Hominidae;
+OC   Homo.
+OX   NCBI_TaxID=9606 {ECO:0000313|EMBL:AEE61225.1};
+RN   [1] {ECO:0000313|EMBL:EAW60889.1}
+RP   NUCLEOTIDE SEQUENCE.
+RX   PubMed=11181995; DOI=10.1126/science.1058040;
+RA   Venter J.C., Adams M.D., Myers E.W., Li P.W., Mural R.J., Sutton G.G.,
+RA   Smith H.O., Yandell M., Evans C.A., Holt R.A., Gocayne J.D., Amanatides P.,
+RA   Ballew R.M., Huson D.H., Wortman J.R., Zhang Q., Kodira C.D., Zheng X.H.,
+RA   Chen L., Skupski M., Subramanian G., Thomas P.D., Zhang J.,
+RA   Gabor Miklos G.L., Nelson C., Broder S., Clark A.G., Nadeau J.,
+RA   McKusick V.A., Zinder N., Levine A.J., Roberts R.J., Simon M., Slayman C.,
+RA   Hunkapiller M., Bolanos R., Delcher A., Dew I., Fasulo D., Flanigan M.,
+RA   Florea L., Halpern A., Hannenhalli S., Kravitz S., Levy S., Mobarry C.,
+RA   Reinert K., Remington K., Abu-Threideh J., Beasley E., Biddick K.,
+RA   Bonazzi V., Brandon R., Cargill M., Chandramouliswaran I., Charlab R.,
+RA   Chaturvedi K., Deng Z., Di Francesco V., Dunn P., Eilbeck K.,
+RA   Evangelista C., Gabrielian A.E., Gan W., Ge W., Gong F., Gu Z., Guan P.,
+RA   Heiman T.J., Higgins M.E., Ji R.R., Ke Z., Ketchum K.A., Lai Z., Lei Y.,
+RA   Li Z., Li J., Liang Y., Lin X., Lu F., Merkulov G.V., Milshina N.,
+RA   Moore H.M., Naik A.K., Narayan V.A., Neelam B., Nusskern D., Rusch D.B.,
+RA   Salzberg S., Shao W., Shue B., Sun J., Wang Z., Wang A., Wang X., Wang J.,
+RA   Wei M., Wides R., Xiao C., Yan C., Yao A., Ye J., Zhan M., Zhang W.,
+RA   Zhang H., Zhao Q., Zheng L., Zhong F., Zhong W., Zhu S., Zhao S.,
+RA   Gilbert D., Baumhueter S., Spier G., Carter C., Cravchik A., Woodage T.,
+RA   Ali F., An H., Awe A., Baldwin D., Baden H., Barnstead M., Barrow I.,
+RA   Beeson K., Busam D., Carver A., Center A., Cheng M.L., Curry L.,
+RA   Danaher S., Davenport L., Desilets R., Dietz S., Dodson K., Doup L.,
+RA   Ferriera S., Garg N., Gluecksmann A., Hart B., Haynes J., Haynes C.,
+RA   Heiner C., Hladun S., Hostin D., Houck J., Howland T., Ibegwam C.,
+RA   Johnson J., Kalush F., Kline L., Koduru S., Love A., Mann F., May D.,
+RA   McCawley S., McIntosh T., McMullen I., Moy M., Moy L., Murphy B.,
+RA   Nelson K., Pfannkoch C., Pratts E., Puri V., Qureshi H., Reardon M.,
+RA   Rodriguez R., Rogers Y.H., Romblad D., Ruhfel B., Scott R., Sitter C.,
+RA   Smallwood M., Stewart E., Strong R., Suh E., Thomas R., Tint N.N., Tse S.,
+RA   Vech C., Wang G., Wetter J., Williams S., Williams M., Windsor S.,
+RA   Winn-Deen E., Wolfe K., Zaveri J., Zaveri K., Abril J.F., Guigo R.,
+RA   Campbell M.J., Sjolander K.V., Karlak B., Kejariwal A., Mi H., Lazareva B.,
+RA   Hatton T., Narechania A., Diemer K., Muruganujan A., Guo N., Sato S.,
+RA   Bafna V., Istrail S., Lippert R., Schwartz R., Walenz B., Yooseph S.,
+RA   Allen D., Basu A., Baxendale J., Blick L., Caminha M., Carnes-Stine J.,
+RA   Caulk P., Chiang Y.H., Coyne M., Dahlke C., Mays A., Dombroski M.,
+RA   Donnelly M., Ely D., Esparham S., Fosler C., Gire H., Glanowski S.,
+RA   Glasser K., Glodek A., Gorokhov M., Graham K., Gropman B., Harris M.,
+RA   Heil J., Henderson S., Hoover J., Jennings D., Jordan C., Jordan J.,
+RA   Kasha J., Kagan L., Kraft C., Levitsky A., Lewis M., Liu X., Lopez J.,
+RA   Ma D., Majoros W., McDaniel J., Murphy S., Newman M., Nguyen T., Nguyen N.,
+RA   Nodell M., Pan S., Peck J., Peterson M., Rowe W., Sanders R., Scott J.,
+RA   Simpson M., Smith T., Sprague A., Stockwell T., Turner R., Venter E.,
+RA   Wang M., Wen M., Wu D., Wu M., Xia A., Zandieh A., Zhu X.;
+RT   "The sequence of the human genome.";
+RL   Science 291:1304-1351(2001).
+RN   [2] {ECO:0000313|EMBL:EAW60889.1}
+RP   NUCLEOTIDE SEQUENCE.
+RA   Mural R.J., Istrail S., Sutton G., Florea L., Halpern A.L., Mobarry C.M.,
+RA   Lippert R., Walenz B., Shatkay H., Dew I., Miller J.R., Flanigan M.J.,
+RA   Edwards N.J., Bolanos R., Fasulo D., Halldorsson B.V., Hannenhalli S.,
+RA   Turner R., Yooseph S., Lu F., Nusskern D.R., Shue B.C., Zheng X.H.,
+RA   Zhong F., Delcher A.L., Huson D.H., Kravitz S.A., Mouchard L., Reinert K.,
+RA   Remington K.A., Clark A.G., Waterman M.S., Eichler E.E., Adams M.D.,
+RA   Hunkapiller M.W., Myers E.W., Venter J.C.;
+RL   Submitted (JUL-2005) to the EMBL/GenBank/DDBJ databases.
+RN   [3] {ECO:0000313|EMBL:AEE61225.1}
+RP   NUCLEOTIDE SEQUENCE.
+RA   Li J.Y.;
+RT   "Human testis protein.";
+RL   Submitted (MAR-2010) to the EMBL/GenBank/DDBJ databases.
+CC   -!- FUNCTION: Beclin-1-C 35 kDa localized to mitochondria can promote
+CC       apoptosis; it induces the mitochondrial translocation of BAX and the
+CC       release of proapoptotic factors. {ECO:0000256|ARBA:ARBA00025121}.
+CC   -!- FUNCTION: Plays a central role in autophagy.
+CC       {ECO:0000256|RuleBase:RU367123}.
+CC   -!- SUBCELLULAR LOCATION: Cytoplasm {ECO:0000256|RuleBase:RU367123}. Golgi
+CC       apparatus, trans-Golgi network membrane {ECO:0000256|ARBA:ARBA00004150,
+CC       ECO:0000256|RuleBase:RU367123}; Peripheral membrane protein
+CC       {ECO:0000256|ARBA:ARBA00004150, ECO:0000256|RuleBase:RU367123}.
+CC       Endosome membrane {ECO:0000256|ARBA:ARBA00004481,
+CC       ECO:0000256|RuleBase:RU367123}; Peripheral membrane protein
+CC       {ECO:0000256|ARBA:ARBA00004481, ECO:0000256|RuleBase:RU367123}.
+CC       Endoplasmic reticulum membrane {ECO:0000256|ARBA:ARBA00004406,
+CC       ECO:0000256|RuleBase:RU367123}; Peripheral membrane protein
+CC       {ECO:0000256|ARBA:ARBA00004406, ECO:0000256|RuleBase:RU367123}.
+CC       Mitochondrion membrane {ECO:0000256|ARBA:ARBA00004318,
+CC       ECO:0000256|RuleBase:RU367123}; Peripheral membrane protein
+CC       {ECO:0000256|ARBA:ARBA00004318, ECO:0000256|RuleBase:RU367123}.
+CC       Cytoplasmic vesicle, autophagosome {ECO:0000256|RuleBase:RU367123}.
+CC       Nucleus {ECO:0000256|ARBA:ARBA00004123}.
+CC   -!- SIMILARITY: Belongs to the beclin family.
+CC       {ECO:0000256|ARBA:ARBA00005965, ECO:0000256|RuleBase:RU367123}.
+CC   ---------------------------------------------------------------------------
+CC   Copyrighted by the UniProt Consortium, see https://www.uniprot.org/terms
+CC   Distributed under the Creative Commons Attribution (CC BY 4.0) License
+CC   ---------------------------------------------------------------------------
+DR   EMBL; HM005628; AEE61225.1; -; mRNA.
+DR   EMBL; CH471152; EAW60889.1; -; Genomic_DNA.
+DR   RefSeq; NP_001300927.1; NM_001313998.2.
+DR   RefSeq; NP_003757.1; NM_003766.5.
+DR   RefSeq; XP_054173628.1; XM_054317653.1.
+DR   RefSeq; XP_054173629.1; XM_054317654.1.
+DR   AlphaFoldDB; A0A024R1X5; -.
+DR   SMR; A0A024R1X5; -.
+DR   Antibodypedia; 4116; 1808 antibodies from 52 providers.
+DR   DNASU; 8678; -.
+DR   GeneID; 8678; -.
+DR   KEGG; hsa:8678; -.
+DR   CTD; 8678; -.
+DR   VEuPathDB; HostDB:ENSG00000126581; -.
+DR   HOGENOM; CLU_024219_4_1_1; -.
+DR   OrthoDB; 20368at2759; -.
+DR   BioGRID-ORCS; 8678; 88 hits in 1172 CRISPR screens.
+DR   ChiTaRS; BECN1; human.
+DR   ExpressionAtlas; A0A024R1X5; baseline and differential.
+DR   GO; GO:0005776; C:autophagosome; IEA:UniProtKB-SubCell.
+DR   GO; GO:0005829; C:cytosol; IDA:HPA.
+DR   GO; GO:0030425; C:dendrite; IEA:Ensembl.
+DR   GO; GO:0005789; C:endoplasmic reticulum membrane; IEA:UniProtKB-SubCell.
+DR   GO; GO:0010008; C:endosome membrane; IEA:UniProtKB-SubCell.
+DR   GO; GO:0031966; C:mitochondrial membrane; IEA:UniProtKB-SubCell.
+DR   GO; GO:0016604; C:nuclear body; IDA:HPA.
+DR   GO; GO:0035032; C:phosphatidylinositol 3-kinase complex, class III; IEA:Ensembl.
+DR   GO; GO:0005802; C:trans-Golgi network; IEA:Ensembl.
+DR   GO; GO:0031625; F:ubiquitin protein ligase binding; IEA:Ensembl.
+DR   GO; GO:0000045; P:autophagosome assembly; IEA:UniProtKB-UniRule.
+DR   GO; GO:0071275; P:cellular response to aluminum ion; IEA:Ensembl.
+DR   GO; GO:0034198; P:cellular response to amino acid starvation; IEA:Ensembl.
+DR   GO; GO:0071280; P:cellular response to copper ion; IEA:Ensembl.
+DR   GO; GO:0071364; P:cellular response to epidermal growth factor stimulus; IEA:Ensembl.
+DR   GO; GO:0042149; P:cellular response to glucose starvation; IEA:Ensembl.
+DR   GO; GO:0070301; P:cellular response to hydrogen peroxide; IEA:Ensembl.
+DR   GO; GO:0090650; P:cellular response to oxygen-glucose deprivation; IEA:Ensembl.
+DR   GO; GO:0007623; P:circadian rhythm; IEA:Ensembl.
+DR   GO; GO:0045022; P:early endosome to late endosome transport; IEA:UniProtKB-UniRule.
+DR   GO; GO:0043652; P:engulfment of apoptotic cell; IEA:Ensembl.
+DR   GO; GO:0007254; P:JNK cascade; IEA:Ensembl.
+DR   GO; GO:0043066; P:negative regulation of apoptotic process; IEA:Ensembl.
+DR   GO; GO:1905672; P:negative regulation of lysosome organization; IEA:Ensembl.
+DR   GO; GO:0038066; P:p38MAPK cascade; IEA:Ensembl.
+DR   GO; GO:2000786; P:positive regulation of autophagosome assembly; IEA:Ensembl.
+DR   GO; GO:2001244; P:positive regulation of intrinsic apoptotic signaling pathway; IEA:Ensembl.
+DR   GO; GO:0062029; P:positive regulation of stress granule assembly; IEA:Ensembl.
+DR   GO; GO:0032801; P:receptor catabolic process; IEA:UniProtKB-ARBA.
+DR   GO; GO:0001666; P:response to hypoxia; IEA:Ensembl.
+DR   GO; GO:0010040; P:response to iron(II) ion; IEA:Ensembl.
+DR   GO; GO:0010288; P:response to lead ion; IEA:Ensembl.
+DR   GO; GO:0033197; P:response to vitamin E; IEA:Ensembl.
+DR   GO; GO:0009410; P:response to xenobiotic stimulus; IEA:Ensembl.
+DR   GO; GO:0060395; P:SMAD protein signal transduction; IEA:Ensembl.
+DR   FunFam; 1.10.418.40:FF:000001; beclin-1 isoform X1; 1.
+DR   Gene3D; 6.10.250.3110; -; 1.
+DR   Gene3D; 1.10.418.40; Autophagy protein 6/Beclin 1; 1.
+DR   InterPro; IPR007243; Atg6/Beclin.
+DR   InterPro; IPR038274; Atg6/Beclin_C_sf.
+DR   InterPro; IPR041691; Atg6/beclin_CC.
+DR   InterPro; IPR040455; Atg6_BARA.
+DR   InterPro; IPR029318; BH3_dom.
+DR   PANTHER; PTHR12768; BECLIN 1; 1.
+DR   PANTHER; PTHR12768:SF6; BECLIN-1; 1.
+DR   Pfam; PF04111; APG6; 1.
+DR   Pfam; PF17675; APG6_N; 1.
+DR   Pfam; PF15285; BH3; 1.
+PE   2: Evidence at transcript level;
+KW   Acetylation {ECO:0000256|ARBA:ARBA00022990};
+KW   Antiviral defense {ECO:0000256|ARBA:ARBA00023118};
+KW   Apoptosis {ECO:0000256|ARBA:ARBA00022703};
+KW   Autophagy {ECO:0000256|ARBA:ARBA00023006, ECO:0000256|RuleBase:RU367123};
+KW   Cell cycle {ECO:0000256|ARBA:ARBA00023306};
+KW   Cell division {ECO:0000256|ARBA:ARBA00022618};
+KW   Coiled coil {ECO:0000256|ARBA:ARBA00023054, ECO:0000256|SAM:Coils};
+KW   Cytoplasm {ECO:0000256|ARBA:ARBA00022490, ECO:0000256|RuleBase:RU367123};
+KW   Cytoplasmic vesicle {ECO:0000256|ARBA:ARBA00023329,
+KW   ECO:0000256|RuleBase:RU367123};
+KW   Endoplasmic reticulum {ECO:0000256|ARBA:ARBA00022824,
+KW   ECO:0000256|RuleBase:RU367123};
+KW   Endosome {ECO:0000256|ARBA:ARBA00022753, ECO:0000256|RuleBase:RU367123};
+KW   Golgi apparatus {ECO:0000256|ARBA:ARBA00023034,
+KW   ECO:0000256|RuleBase:RU367123};
+KW   Isopeptide bond {ECO:0000256|ARBA:ARBA00022499};
+KW   Membrane {ECO:0000256|ARBA:ARBA00023136, ECO:0000256|RuleBase:RU367123};
+KW   Mitochondrion {ECO:0000256|ARBA:ARBA00023128,
+KW   ECO:0000256|RuleBase:RU367123}; Nucleus {ECO:0000256|ARBA:ARBA00023242};
+KW   Phosphoprotein {ECO:0000256|ARBA:ARBA00022553};
+KW   Ubl conjugation {ECO:0000256|ARBA:ARBA00022843}.
+FT   DOMAIN          105..129
+FT                   /note="Beclin-1 BH3"
+FT                   /evidence="ECO:0000259|Pfam:PF15285"
+FT   DOMAIN          135..261
+FT                   /note="Atg6/beclin coiled-coil"
+FT                   /evidence="ECO:0000259|Pfam:PF17675"
+FT   DOMAIN          264..445
+FT                   /note="Atg6 BARA"
+FT                   /evidence="ECO:0000259|Pfam:PF04111"
+FT   REGION          48..72
+FT                   /note="Disordered"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COILED          145..267
+FT                   /evidence="ECO:0000256|SAM:Coils"
+SQ   SEQUENCE   450 AA;  51896 MW;  ABF0C2DD7087473C CRC64;
+     MEGSKTSNNS TMQVSFVCQR CSQPLKLDTS FKILDRVTIQ ELTAPLLTTA QAKPGETQEE
+     ETNSGEEPFI ETPRQDGVSR RFIPPARMMS TESANSFTLI GEASDGGTME NLSRRLKVTG
+     DLFDIMSGQT DVDHPLCEEC TDTLLDQLDT QLNVTENECQ NYKRCLEILE QMNEDDSEQL
+     QMELKELALE EERLIQELED VEKNRKIVAE NLEKVQAEAE RLDQEEAQYQ REYSEFKRQQ
+     LELDDELKSV ENQMRYAQTQ LDKLKKTNVF NATFHIWHSG QFGTINNFRL GRLPSVPVEW
+     NEINAAWGQT VLLLHALANK MGLKFQRYRL VPYGNHSYLE SLTDKSKELP LYCSGGLRFF
+     WDNKFDHAMV AFLDCVQQFK EEVEKGETRF CLPYRMDVEK GKIEDTGGSG GSYSIKTQFN
+     SEEQWTKALK FMLTNLKWGL AWVSSQFYNK
+//
+ID   A0A384MED8_HUMAN        Unreviewed;       561 AA.
+AC   A0A384MED8;
+DT   05-DEC-2018, integrated into UniProtKB/TrEMBL.
+DT   05-DEC-2018, sequence version 1.
+DT   04-NOV-2026, entry version 38.
+DE   RecName: Full=Cytosolic purine 5'-nucleotidase {ECO:0000256|ARBA:ARBA00040391};
+DE            EC=2.7.1.77 {ECO:0000256|ARBA:ARBA00038866};
+DE            EC=3.1.3.5 {ECO:0000256|ARBA:ARBA00012643};
+DE            EC=3.1.3.99 {ECO:0000256|ARBA:ARBA00012894};
+DE   AltName: Full=Cytosolic nucleoside phosphotransferase 5'N {ECO:0000256|ARBA:ARBA00042328};
+OS   Homo sapiens (Human).
+OC   Eukaryota; Metazoa; Chordata; Craniata; Vertebrata; Euteleostomi; Mammalia;
+OC   Eutheria; Euarchontoglires; Primates; Haplorrhini; Catarrhini; Hominidae;
+OC   Homo.
+OX   NCBI_TaxID=9606 {ECO:0000313|EMBL:ADO22399.1};
+RN   [1] {ECO:0000313|EMBL:ADO22399.1}
+RP   NUCLEOTIDE SEQUENCE.
+RA   Hoernsten L., Su C., Osbourn A.E., Hellman U., Wernstedt C., Oliw E.H.;
+RL   Submitted (SEP-2009) to the EMBL/GenBank/DDBJ databases.
+CC   -!- FUNCTION: Broad specificity cytosolic 5'-nucleotidase that catalyzes
+CC       the dephosphorylation of 6-hydroxypurine nucleoside 5'-monophosphates.
+CC       In addition, possesses a phosphotransferase activity by which it can
+CC       transfer a phosphate from a donor nucleoside monophosphate to an
+CC       acceptor nucleoside, preferably inosine, deoxyinosine and guanosine.
+CC       Has the highest activities for IMP and GMP followed by dIMP, dGMP and
+CC       XMP. Could also catalyze the transfer of phosphates from pyrimidine
+CC       monophosphates but with lower efficiency. Through these activities
+CC       regulates the purine nucleoside/nucleotide pools within the cell.
+CC       {ECO:0000256|ARBA:ARBA00046009}.
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=GMP + H2O = guanosine + phosphate; Xref=Rhea:RHEA:27714,
+CC         ChEBI:CHEBI:15377, ChEBI:CHEBI:16750, ChEBI:CHEBI:43474,
+CC         ChEBI:CHEBI:58115; Evidence={ECO:0000256|ARBA:ARBA00036695};
+CC       PhysiologicalDirection=left-to-right; Xref=Rhea:RHEA:27715;
+CC         Evidence={ECO:0000256|ARBA:ARBA00036695};
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=IMP + H2O = inosine + phosphate; Xref=Rhea:RHEA:27718,
+CC         ChEBI:CHEBI:15377, ChEBI:CHEBI:17596, ChEBI:CHEBI:43474,
+CC         ChEBI:CHEBI:58053; EC=3.1.3.99;
+CC         Evidence={ECO:0000256|ARBA:ARBA00048127};
+CC       PhysiologicalDirection=left-to-right; Xref=Rhea:RHEA:27719;
+CC         Evidence={ECO:0000256|ARBA:ARBA00048127};
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=XMP + H2O = xanthosine + phosphate; Xref=Rhea:RHEA:28530,
+CC         ChEBI:CHEBI:15377, ChEBI:CHEBI:18107, ChEBI:CHEBI:43474,
+CC         ChEBI:CHEBI:57464; Evidence={ECO:0000256|ARBA:ARBA00047560};
+CC       PhysiologicalDirection=left-to-right; Xref=Rhea:RHEA:28531;
+CC         Evidence={ECO:0000256|ARBA:ARBA00047560};
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=a 2'-deoxyribonucleoside + a ribonucleoside 5'-phosphate = a
+CC         ribonucleoside + a 2'-deoxyribonucleoside 5'-phosphate;
+CC         Xref=Rhea:RHEA:19961, ChEBI:CHEBI:18254, ChEBI:CHEBI:18274,
+CC         ChEBI:CHEBI:58043, ChEBI:CHEBI:65317; EC=2.7.1.77;
+CC         Evidence={ECO:0000256|ARBA:ARBA00048156};
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=a ribonucleoside 5'-phosphate + H2O = a ribonucleoside +
+CC         phosphate; Xref=Rhea:RHEA:12484, ChEBI:CHEBI:15377,
+CC         ChEBI:CHEBI:18254, ChEBI:CHEBI:43474, ChEBI:CHEBI:58043; EC=3.1.3.5;
+CC         Evidence={ECO:0000256|ARBA:ARBA00035871};
+CC       PhysiologicalDirection=left-to-right; Xref=Rhea:RHEA:12485;
+CC         Evidence={ECO:0000256|ARBA:ARBA00035871};
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=dGMP + H2O = 2'-deoxyguanosine + phosphate;
+CC         Xref=Rhea:RHEA:29379, ChEBI:CHEBI:15377, ChEBI:CHEBI:17172,
+CC         ChEBI:CHEBI:43474, ChEBI:CHEBI:57673;
+CC         Evidence={ECO:0000256|ARBA:ARBA00036911};
+CC       PhysiologicalDirection=left-to-right; Xref=Rhea:RHEA:29380;
+CC         Evidence={ECO:0000256|ARBA:ARBA00036911};
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=dGMP + inosine = 2'-deoxyguanosine + IMP;
+CC         Xref=Rhea:RHEA:69580, ChEBI:CHEBI:17172, ChEBI:CHEBI:17596,
+CC         ChEBI:CHEBI:57673, ChEBI:CHEBI:58053;
+CC         Evidence={ECO:0000256|ARBA:ARBA00036593};
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=dIMP + H2O = 2'-deoxyinosine + phosphate;
+CC         Xref=Rhea:RHEA:29383, ChEBI:CHEBI:15377, ChEBI:CHEBI:28997,
+CC         ChEBI:CHEBI:43474, ChEBI:CHEBI:61194;
+CC         Evidence={ECO:0000256|ARBA:ARBA00036191};
+CC       PhysiologicalDirection=left-to-right; Xref=Rhea:RHEA:29384;
+CC         Evidence={ECO:0000256|ARBA:ARBA00036191};
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=dIMP + inosine = 2'-deoxyinosine + IMP; Xref=Rhea:RHEA:69572,
+CC         ChEBI:CHEBI:17596, ChEBI:CHEBI:28997, ChEBI:CHEBI:58053,
+CC         ChEBI:CHEBI:61194; Evidence={ECO:0000256|ARBA:ARBA00036258};
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=inosine + AMP = IMP + adenosine; Xref=Rhea:RHEA:69596,
+CC         ChEBI:CHEBI:16335, ChEBI:CHEBI:17596, ChEBI:CHEBI:58053,
+CC         ChEBI:CHEBI:456215; Evidence={ECO:0000256|ARBA:ARBA00048155};
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=inosine + CMP = cytidine + IMP; Xref=Rhea:RHEA:69592,
+CC         ChEBI:CHEBI:17562, ChEBI:CHEBI:17596, ChEBI:CHEBI:58053,
+CC         ChEBI:CHEBI:60377; Evidence={ECO:0000256|ARBA:ARBA00048783};
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=inosine + GMP = guanosine + IMP; Xref=Rhea:RHEA:69584,
+CC         ChEBI:CHEBI:16750, ChEBI:CHEBI:17596, ChEBI:CHEBI:58053,
+CC         ChEBI:CHEBI:58115; Evidence={ECO:0000256|ARBA:ARBA00048038};
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=inosine + UMP = uridine + IMP; Xref=Rhea:RHEA:69588,
+CC         ChEBI:CHEBI:16704, ChEBI:CHEBI:17596, ChEBI:CHEBI:57865,
+CC         ChEBI:CHEBI:58053; Evidence={ECO:0000256|ARBA:ARBA00047396};
+CC   -!- COFACTOR:
+CC       Name=Mg(2+); Xref=ChEBI:CHEBI:18420;
+CC         Evidence={ECO:0000256|PIRSR:PIRSR017434-2};
+CC       Note=Binds 1 Mg(2+) ion per subunit. {ECO:0000256|PIRSR:PIRSR017434-2};
+CC   -!- SUBUNIT: Homotetramer. {ECO:0000256|ARBA:ARBA00011881}.
+CC   -!- SUBCELLULAR LOCATION: Cytoplasm, cytosol
+CC       {ECO:0000256|ARBA:ARBA00004514}.
+CC   -!- SIMILARITY: Belongs to the 5'(3')-deoxyribonucleotidase family.
+CC       {ECO:0000256|ARBA:ARBA00009589}.
+CC   ---------------------------------------------------------------------------
+CC   Copyrighted by the UniProt Consortium, see https://www.uniprot.org/terms
+CC   Distributed under the Creative Commons Attribution (CC BY 4.0) License
+CC   ---------------------------------------------------------------------------
+DR   EMBL; GQ891537; ADO22399.1; -; mRNA.
+DR   RefSeq; NP_001127845.1; NM_001134373.3.
+DR   RefSeq; NP_001338098.1; NM_001351169.2.
+DR   RefSeq; NP_036361.1; NM_012229.5.
+DR   RefSeq; XP_024303670.1; XM_024447902.2.
+DR   RefSeq; XP_047280803.1; XM_047424847.1.
+DR   RefSeq; XP_047280804.1; XM_047424848.1.
+DR   RefSeq; XP_047280805.1; XM_047424849.1.
+DR   RefSeq; XP_047280806.1; XM_047424850.1.
+DR   RefSeq; XP_054221217.1; XM_054365242.1.
+DR   RefSeq; XP_054221218.1; XM_054365243.1.
+DR   RefSeq; XP_054221219.1; XM_054365244.1.
+DR   RefSeq; XP_054221220.1; XM_054365245.1.
+DR   RefSeq; XP_054221221.1; XM_054365246.1.
+DR   AlphaFoldDB; A0A384MED8; -.
+DR   SMR; A0A384MED8; -.
+DR   Antibodypedia; 18107; 255 antibodies from 33 providers.
+DR   DNASU; 22978; -.
+DR   GeneID; 22978; -.
+DR   KEGG; hsa:22978; -.
+DR   CTD; 22978; -.
+DR   VEuPathDB; HostDB:ENSG00000076685; -.
+DR   OrthoDB; 10252832at2759; -.
+DR   ExpressionAtlas; A0A384MED8; baseline and differential.
+DR   GO; GO:0005829; C:cytosol; IEA:UniProtKB-SubCell.
+DR   GO; GO:0008253; F:5'-nucleotidase activity; IEA:UniProtKB-EC.
+DR   GO; GO:0050146; F:nucleoside phosphotransferase activity; IEA:UniProtKB-EC.
+DR   GO; GO:0046054; P:dGMP metabolic process; IEA:UniProtKB-ARBA.
+DR   CDD; cd07522; HAD_cN-II; 1.
+DR   FunFam; 3.40.50.1000:FF:000021; NT5C2 isoform 1; 1.
+DR   Gene3D; 3.40.50.1000; HAD superfamily/HAD-like; 2.
+DR   InterPro; IPR036412; HAD-like_sf.
+DR   InterPro; IPR008380; HAD-SF_hydro_IG_5-nucl.
+DR   InterPro; IPR023214; HAD_sf.
+DR   InterPro; IPR016695; Pur_nucleotidase.
+DR   NCBIfam; TIGR02244; HAD-IG-Ncltidse; 1.
+DR   PANTHER; PTHR12103; 5'-NUCLEOTIDASE DOMAIN-CONTAINING; 1.
+DR   PANTHER; PTHR12103:SF17; CYTOSOLIC PURINE 5'-NUCLEOTIDASE; 1.
+DR   Pfam; PF05761; 5_nucleotid; 1.
+DR   PIRSF; PIRSF017434; Purine_5'-nucleotidase; 1.
+DR   SUPFAM; SSF56784; HAD-like; 1.
+PE   2: Evidence at transcript level;
+KW   Allosteric enzyme {ECO:0000256|ARBA:ARBA00022533};
+KW   ATP-binding {ECO:0000256|ARBA:ARBA00022840};
+KW   Cytoplasm {ECO:0000256|ARBA:ARBA00022490};
+KW   Hydrolase {ECO:0000256|ARBA:ARBA00022801};
+KW   Magnesium {ECO:0000256|ARBA:ARBA00022842, ECO:0000256|PIRSR:PIRSR017434-2};
+KW   Metal-binding {ECO:0000256|ARBA:ARBA00022723,
+KW   ECO:0000256|PIRSR:PIRSR017434-2};
+KW   Nucleotide metabolism {ECO:0000256|ARBA:ARBA00023080};
+KW   Nucleotide-binding {ECO:0000256|ARBA:ARBA00022741};
+KW   Transferase {ECO:0000256|ARBA:ARBA00022679}.
+FT   REGION          538..561
+FT                   /note="Disordered"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        550..561
+FT                   /note="Acidic residues"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   ACT_SITE        52
+FT                   /note="Nucleophile"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR017434-1"
+FT   ACT_SITE        54
+FT                   /note="Proton donor"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR017434-1"
+FT   BINDING         52
+FT                   /ligand="Mg(2+)"
+FT                   /ligand_id="ChEBI:CHEBI:18420"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR017434-2"
+FT   BINDING         54
+FT                   /ligand="GMP"
+FT                   /ligand_id="ChEBI:CHEBI:58115"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR017434-2"
+FT   BINDING         351
+FT                   /ligand="Mg(2+)"
+FT                   /ligand_id="ChEBI:CHEBI:18420"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR017434-2"
+SQ   SEQUENCE   561 AA;  64970 MW;  4C27D762575E0EA2 CRC64;
+     MSTSWSDRLQ NAADMPANMD KHALKKYRRE AYHRVFVNRS LAMEKIKCFG FDMDYTLAVY
+     KSPEYESLGF ELTVERLVSI GYPQELLSFA YDSTFPTRGL VFDTLYGNLL KVDAYGNLLV
+     CAHGFNFIRG PETREQYPNK FIQRDDTERF YILNTLFNLP ETYLLACLVD FFTNCPRYTS
+     CETGFKDGDL FMSYRSMFQD VRDAVDWVHY KGSLKEKTVE NLEKYVVKDG KLPLLLSRMK
+     EVGKVFLATN SDYKYTDKIM TYLFDFPHGP KPGSSHRPWQ SYFDLILVDA RKPLFFGEGT
+     VLRQVDTKTG KLKIGTYTGP LQHGIVYSGG SSDTICDLLG AKGKDILYIG DHIFGDILKS
+     KKRQGWRTFL VIPELAQELH VWTDKSSLFE ELQSLDIFLA ELYKHLDSSS NERPDISSIQ
+     RRIKKVTHDM DMCYGMMGSL FRSGSRQTLF ASQVMRYADL YAASFINLLY YPFSYLFRAA
+     HVLMPHESTV EHTHVDINEM ESPLATRNRT SVDFKDTDYK RHQLTRSISE IKPPNLFPLA
+     PQEITHCHDE DDDEEEEEEE E
+//
+ID   Y919_KLEP7              Reviewed;          60 AA.
+AC   A6T709;
+DT   05-FEB-2008, integrated into UniProtKB/Swiss-Prot.
+DT   21-AUG-2007, sequence version 1.
+DT   04-NOV-2026, entry version 72.
+DE   RecName: Full=Methyltransferase activator Trm112 homolog {ECO:0000255|HAMAP-Rule:MF_01187};
+GN   OrderedLocusNames=KPN78578_09190; ORFNames=KPN_00944;
+OS   Klebsiella pneumoniae subsp. pneumoniae (strain ATCC 700721 / MGH 78578).
+OC   Bacteria; Pseudomonadati; Pseudomonadota; Gammaproteobacteria;
+OC   Enterobacterales; Enterobacteriaceae; Klebsiella;
+OC   Klebsiella pneumoniae complex.
+OX   NCBI_TaxID=272620;
+RN   [1]
+RP   NUCLEOTIDE SEQUENCE [LARGE SCALE GENOMIC DNA].
+RC   STRAIN=ATCC 700721 / MGH 78578;
+RG   The Klebsiella pneumonia Genome Sequencing Project;
+RA   McClelland M., Sanderson E.K., Spieth J., Clifton W.S., Latreille P.,
+RA   Sabo A., Pepin K., Bhonagiri V., Porwollik S., Ali J., Wilson R.K.;
+RL   Submitted (SEP-2006) to the EMBL/GenBank/DDBJ databases.
+CC   -!- FUNCTION: May act as a general partner for methyltransferases.
+CC       {ECO:0000255|HAMAP-Rule:MF_01187}.
+CC   -!- SIMILARITY: Belongs to the TRM112-like family. {ECO:0000255|HAMAP-
+CC       Rule:MF_01187}.
+CC   ---------------------------------------------------------------------------
+CC   Copyrighted by the UniProt Consortium, see https://www.uniprot.org/terms
+CC   Distributed under the Creative Commons Attribution (CC BY 4.0) License
+CC   ---------------------------------------------------------------------------
+DR   EMBL; CP000647; ABR76380.1; -; Genomic_DNA.
+DR   RefSeq; WP_002898177.1; NC_009648.1.
+DR   AlphaFoldDB; A6T709; -.
+DR   SMR; A6T709; -.
+DR   STRING; 272620.KPN_00944; -.
+DR   PaxDb; 272620-KPN_00944; -.
+DR   EnsemblBacteria; ABR76380; ABR76380; KPN_00944.
+DR   KEGG; kpn:KPN_00944; -.
+DR   HOGENOM; CLU_155659_3_1_6; -.
+DR   OMA; ACGLVYP; -.
+DR   Proteomes; UP000000265; Chromosome.
+DR   GO; GO:0005829; C:cytosol; IEA:TreeGrafter.
+DR   FunFam; 2.20.25.10:FF:000002; UPF0434 protein YcaR; 1.
+DR   Gene3D; 2.20.25.10; -; 1.
+DR   HAMAP; MF_01187; TRM112_like; 1.
+DR   InterPro; IPR005651; Trm112-like.
+DR   NCBIfam; NF008806; ycaR; 1.
+DR   PANTHER; PTHR33505:SF4; PROTEIN PREY, MITOCHONDRIAL; 1.
+DR   PANTHER; PTHR33505; ZGC:162634; 1.
+DR   Pfam; PF03966; Trm112p; 1.
+DR   SUPFAM; SSF158997; Trm112p-like; 1.
+PE   3: Inferred from homology;
+KW   Reference proteome.
+FT   CHAIN           1..60
+FT                   /note="Methyltransferase activator Trm112 homolog"
+FT                   /id="PRO_1000065845"
+SQ   SEQUENCE   60 AA;  6797 MW;  9284C657A264F24F CRC64;
+     MDHRLLEIIA CPVCNGKLYY SQDKQELICK LDSLAFPLRD GIPVLLETEA RPLALEESHS
+//
+ID   Q76W04_MUMIP            Unreviewed;         9 AA.
+AC   Q76W04;
+DT   27-JUL-2011, integrated into UniProtKB/TrEMBL.
+DT   27-JUL-2011, sequence version 1.
+DT   02-SEP-2026, entry version 20.
+DE   SubName: Full=Uncharacterized protein {ECO:0000313|EMBL:AAA67112.1};
+GN   Name=VP {ECO:0000313|EMBL:AAA67112.1};
+OS   Murine minute virus (strain MVM prototype) (MVM) (Murine minute virus
+OS   (strain MVM(p))).
+OC   Viruses; Floreoviria; Shotokuvirae; Cossaviricota; Quintoviricetes;
+OC   Piccovirales; Parvoviridae; Parvovirinae; Protoparvovirus;
+OC   Protoparvovirus rodent1.
+OX   NCBI_TaxID=648235 {ECO:0000313|EMBL:AAA67112.1, ECO:0000313|Proteomes:UP000007019};
+OH   NCBI_TaxID=10090; Mus musculus (Mouse).
+RN   [1] {ECO:0000313|EMBL:AAA67112.1, ECO:0000313|Proteomes:UP000007019}
+RP   NUCLEOTIDE SEQUENCE [LARGE SCALE GENOMIC DNA].
+RC   STRAIN=MVM prototype {ECO:0000313|Proteomes:UP000007019};
+RX   PubMed=6298737; DOI=10.1093/nar/11.4.999;
+RA   Astell C.R., Thomson M., Merchlinsky M., Ward D.C.;
+RT   "The complete DNA sequence of minute virus of mice, an autonomous
+RT   parvovirus.";
+RL   Nucleic Acids Res. 11:999-1018(1983).
+RN   [2] {ECO:0000313|EMBL:AAA67112.1, ECO:0000313|Proteomes:UP000007019}
+RP   NUCLEOTIDE SEQUENCE [LARGE SCALE GENOMIC DNA].
+RC   STRAIN=MVM prototype {ECO:0000313|Proteomes:UP000007019};
+RX   PubMed=3502703;
+RA   Astell C.R., Gardiner E.M., Tattersall P.;
+RT   "DNA sequence of the lymphotropic variant of minute virus of mice, MVM(i),
+RT   and comparison with the DNA sequence of the fibrotropic prototype strain.";
+RL   J. Virol. 57:656-669(1986).
+RN   [3] {ECO:0000313|EMBL:AAA67112.1, ECO:0000313|Proteomes:UP000007019}
+RP   NUCLEOTIDE SEQUENCE [LARGE SCALE GENOMIC DNA].
+RC   STRAIN=MVM prototype {ECO:0000313|Proteomes:UP000007019};
+RX   PubMed=3783817;
+RA   Morgan W.R., Ward D.C.;
+RT   "Three splicing patterns are used to excise the small intron common to all
+RT   minute virus of mice RNAs.";
+RL   J. Virol. 60:1170-1174(1986).
+CC   ---------------------------------------------------------------------------
+CC   Copyrighted by the UniProt Consortium, see https://www.uniprot.org/terms
+CC   Distributed under the Creative Commons Attribution (CC BY 4.0) License
+CC   ---------------------------------------------------------------------------
+DR   EMBL; J02275; AAA67112.1; -; Genomic_DNA.
+DR   RefSeq; NP_041246.1; NC_001510.1.
+DR   GeneID; 1489591; -.
+DR   Proteomes; UP000007019; Segment.
+PE   4: Predicted;
+KW   Reference proteome {ECO:0000313|Proteomes:UP000007019}.
+SQ   SEQUENCE   9 AA;  1061 MW;  C3FD405863637862 CRC64;
+     MVGWWGINV
+//
+ID   Q1G6S8_CARPT            Unreviewed;       388 AA.
+AC   Q1G6S8;
+DT   27-JUN-2006, integrated into UniProtKB/TrEMBL.
+DT   27-JUN-2006, sequence version 1.
+DT   04-NOV-2026, entry version 68.
+DE   SubName: Full=Chalcone synthase {ECO:0000313|EMBL:ABF68874.1};
+DE   Flags: Fragment;
+GN   Name=CHS {ECO:0000313|EMBL:ABF68874.1};
+OS   Cardamine pratensis (Cuckoo flower) (Alpine bitter-cress).
+OC   Eukaryota; Viridiplantae; Streptophyta; Embryophyta; Tracheophyta;
+OC   Spermatophyta; Magnoliopsida; eudicotyledons; Gunneridae; Pentapetalae;
+OC   rosids; malvids; Brassicales; Brassicaceae; Cardamineae; Cardamine.
+OX   NCBI_TaxID=50465 {ECO:0000313|EMBL:ABF68874.1};
+RN   [1] {ECO:0000313|EMBL:ABF68874.1}
+RP   NUCLEOTIDE SEQUENCE.
+RC   STRAIN=PR1 {ECO:0000313|EMBL:ABF68874.1};
+RX   PubMed=16527494; DOI=10.1016/j.ympev.2006.01.027;
+RA   Lihova J., Shimizu K.K., Marhold K.;
+RT   "Allopolyploid origin of Cardamine asarifolia (Brassicaceae): incongruence
+RT   between plastid and nuclear ribosomal DNA sequences solved by a single-copy
+RT   nuclear gene.";
+RL   Mol. Phylogenet. Evol. 39:759-786(2006).
+CC   -!- CATALYTIC ACTIVITY:
+CC       Reaction=(E)-4-coumaroyl-CoA + 3 malonyl-CoA + 3 H(+) = 2',4,4',6'-
+CC         tetrahydroxychalcone + 3 CO2 + 4 CoA; Xref=Rhea:RHEA:11128,
+CC         ChEBI:CHEBI:15378, ChEBI:CHEBI:15413, ChEBI:CHEBI:16526,
+CC         ChEBI:CHEBI:57287, ChEBI:CHEBI:57384, ChEBI:CHEBI:85008; EC=2.3.1.74;
+CC         Evidence={ECO:0000256|PROSITE-ProRule:PRU10023};
+CC   -!- SIMILARITY: Belongs to the thiolase-like superfamily. Chalcone/stilbene
+CC       synthases family. {ECO:0000256|ARBA:ARBA00005531,
+CC       ECO:0000256|RuleBase:RU003633}.
+CC   ---------------------------------------------------------------------------
+CC   Copyrighted by the UniProt Consortium, see https://www.uniprot.org/terms
+CC   Distributed under the Creative Commons Attribution (CC BY 4.0) License
+CC   ---------------------------------------------------------------------------
+DR   EMBL; DQ208991; ABF68874.1; -; Genomic_DNA.
+DR   AlphaFoldDB; Q1G6S8; -.
+DR   GO; GO:0005783; C:endoplasmic reticulum; IEA:UniProtKB-ARBA.
+DR   GO; GO:0016210; F:naringenin-chalcone synthase activity; IEA:UniProtKB-EC.
+DR   GO; GO:0030639; P:polyketide biosynthetic process; IEA:TreeGrafter.
+DR   CDD; cd00831; CHS_like; 1.
+DR   FunFam; 3.40.47.10:FF:000014; Chalcone synthase 1; 1.
+DR   FunFam; 3.40.47.10:FF:000025; Chalcone synthase 2; 1.
+DR   Gene3D; 3.40.47.10; -; 2.
+DR   InterPro; IPR001099; Chalcone/stilbene-like_synt_N.
+DR   InterPro; IPR012328; Chalcone/stilbene_synt_C.
+DR   InterPro; IPR018088; Chalcone/stilbene_synthase_AS.
+DR   InterPro; IPR011141; Polyketide_synthase_type-III.
+DR   InterPro; IPR016039; Thiolase-like.
+DR   PANTHER; PTHR11877:SF14; CHALCONE SYNTHASE; 1.
+DR   PANTHER; PTHR11877; HYDROXYMETHYLGLUTARYL-COA SYNTHASE; 1.
+DR   Pfam; PF02797; Chal_sti_synt_C; 1.
+DR   Pfam; PF00195; Chal_sti_synt_N; 1.
+DR   PIRSF; PIRSF000451; PKS_III; 1.
+DR   SUPFAM; SSF53901; Thiolase-like; 2.
+DR   PROSITE; PS00441; CHALCONE_SYNTH; 1.
+PE   3: Inferred from homology;
+KW   Acyltransferase {ECO:0000256|ARBA:ARBA00023315,
+KW   ECO:0000256|RuleBase:RU003633};
+KW   Transferase {ECO:0000256|ARBA:ARBA00022679, ECO:0000256|RuleBase:RU003633}.
+FT   DOMAIN          10..233
+FT                   /note="Chalcone/stilbene synthase-like N-terminal"
+FT                   /evidence="ECO:0000259|Pfam:PF00195"
+FT   DOMAIN          244..388
+FT                   /note="Chalcone/stilbene synthase C-terminal"
+FT                   /evidence="ECO:0000259|Pfam:PF02797"
+FT   ACT_SITE        169
+FT                   /evidence="ECO:0000256|PROSITE-ProRule:PRU10023"
+FT   ACT_SITE        169
+FT                   /note="Acyl-thioester intermediate"
+FT                   /evidence="ECO:0000256|PIRSR:PIRSR000451-1"
+FT   NON_TER         388
+FT                   /evidence="ECO:0000313|EMBL:ABF68874.1"
+SQ   SEQUENCE   388 AA;  42478 MW;  F0562480F8783C18 CRC64;
+     MVMGDMPSLD EIRKAQRADG PAGILAIGTA NPANYVIQAE YPDYYFRITN SEHMTDLKEK
+     FKRMCDKSTI RKRHMHVTEE FLKENPNMCA YMAPSLDARQ DIVVVEVPKL GKEAAVKAIK
+     EWGQPKSKIT HLVFCTTSGV DMPGADYQLT KLLGLRPSVK RLMMYQQGCF AGGTVLRLAK
+     DLAENNRGAR VLVVCSEITA VTFRGPSDTH LDSLVGQALF SDGAAALIVG SDPDTSVGEK
+     SIFEMVSAAQ TILPDSDGAI DGHLREVGLT FHLLKDVPGL ISKNIEKSLD EAFKPLGISD
+     WNSLFWIAHP GGPAILDQVE IKLGLKEEKM RATRHVMREY GNMSSACVLF ILDEMRKKSA
+     KDGVATTGEG LEWGVLFGFG PGLTVETV
+//
+ID   ACN2_ACAGO              Reviewed;         131 AA.
+AC   Q8I6R7;
+DT   27-SEP-2004, integrated into UniProtKB/Swiss-Prot.
+DT   01-MAR-2003, sequence version 1.
+DT   02-SEP-2026, entry version 39.
+DE   RecName: Full=Acanthoscurrin-2 {ECO:0000303|PubMed:12818635};
+DE   Flags: Precursor; Fragment;
+GN   Name=acantho2 {ECO:0000312|EMBL:CAD48604.1};
+OS   Acanthoscurria gomesiana (Tarantula spider) (Phormictopus pheopygus).
+OC   Eukaryota; Metazoa; Ecdysozoa; Arthropoda; Chelicerata; Arachnida; Araneae;
+OC   Mygalomorphae; Avicularoidea; Theraphosidae; Acanthoscurria.
+OX   NCBI_TaxID=115339;
+RN   [1] {ECO:0000305, ECO:0000312|EMBL:CAD48604.1}
+RP   NUCLEOTIDE SEQUENCE [MRNA], PROTEIN SEQUENCE OF 1-63, FUNCTION, SUBCELLULAR
+RP   LOCATION, TISSUE SPECIFICITY, MASS SPECTROMETRY, AND AMIDATION AT LYS-130.
+RC   TISSUE=Hemocyte {ECO:0000269|PubMed:12818635};
+RX   PubMed=12818635; DOI=10.1016/s0145-305x(03)00058-2;
+RA   Lorenzini D.M., da Silva P.I. Jr., Fogaca A.C., Bulet P., Daffre S.;
+RT   "Acanthoscurrin: a novel glycine-rich antimicrobial peptide constitutively
+RT   expressed in the hemocytes of the spider Acanthoscurria gomesiana.";
+RL   Dev. Comp. Immunol. 27:781-791(2003).
+CC   -!- FUNCTION: Antimicrobial protein. Strong activity against the Gram-
+CC       negative bacterium E.coli SBS363 and yeast C.albicans. No detectable
+CC       activity against the Gram-positive bacterium M.luteus.
+CC       {ECO:0000269|PubMed:12818635}.
+CC   -!- SUBCELLULAR LOCATION: Secreted {ECO:0000269|PubMed:12818635}.
+CC   -!- TISSUE SPECIFICITY: Expressed in hemocytes and secreted into the plasma
+CC       following bacterial immune challenge. {ECO:0000269|PubMed:12818635}.
+CC   -!- MASS SPECTROMETRY: Mass=10111; Method=Electrospray;
+CC       Evidence={ECO:0000269|PubMed:12818635};
+CC   -!- SIMILARITY: Belongs to the glycine-rich peptide family. {ECO:0000305}.
+CC   ---------------------------------------------------------------------------
+CC   Copyrighted by the UniProt Consortium, see https://www.uniprot.org/terms
+CC   Distributed under the Creative Commons Attribution (CC BY 4.0) License
+CC   ---------------------------------------------------------------------------
+DR   EMBL; AJ508926; CAD48604.1; -; mRNA.
+DR   AlphaFoldDB; Q8I6R7; -.
+DR   GO; GO:0005576; C:extracellular region; IDA:UniProtKB.
+DR   GO; GO:0019731; P:antibacterial humoral response; IDA:UniProtKB.
+DR   GO; GO:0019732; P:antifungal humoral response; IDA:UniProtKB.
+DR   InterPro; IPR061909; DUF8848.
+DR   Pfam; PF31268; DUF8848; 1.
+PE   1: Evidence at protein level;
+KW   Amidation; Antibiotic; Antimicrobial; Direct protein sequencing; Fungicide;
+KW   Immunity; Innate immunity; Secreted.
+FT   PEPTIDE         <1..130
+FT                   /note="Acanthoscurrin-2"
+FT                   /id="PRO_0000020624"
+FT   MOD_RES         130
+FT                   /note="Lysine amide"
+FT                   /evidence="ECO:0000269|PubMed:12818635"
+FT   NON_TER         1
+FT                   /evidence="ECO:0000312|EMBL:CAD48604.1"
+SQ   SEQUENCE   131 AA;  10169 MW;  5DA56BF813BD531D CRC64;
+     DVYKGGGGGR YGGGRYGGGG GYGGGLGGGG LGGGGLGGGK GLGGGGLGGG GLGGGGLGGG
+     GLGGGKGLGG GGLGGGGLGG GGLGGGGLGG GKGLGGGGLG GGGLGGGRGG YGGGGYGGGY
+     GGGYGGGKYK G
+//
+ID   VG22_BPT2               Reviewed;          23 AA.
+AC   P21596;
+DT   01-MAY-1991, integrated into UniProtKB/Swiss-Prot.
+DT   01-MAY-1991, sequence version 1.
+DT   02-SEP-2026, entry version 47.
+DE   RecName: Full=Major prohead-scaffolding core protein Gp22;
+DE   Contains:
+DE     RecName: Full=Internal peptide VII;
+DE   Flags: Fragment;
+GN   Name=22;
+OS   Enterobacteria phage T2 (Bacteriophage T2).
+OC   Viruses; Duplodnaviria; Heunggongvirae; Uroviricota; Caudoviricetes;
+OC   Pantevenvirales; Straboviridae; Tevenvirinae; Tequatrovirus;
+OC   Tequatrovirus T2.
+OX   NCBI_TaxID=2060721;
+OH   NCBI_TaxID=562; Escherichia coli.
+RN   [1]
+RP   PROTEIN SEQUENCE.
+RX   PubMed=604510; DOI=10.1016/0022-2836(77)90141-3;
+RA   van Eerd J.P., Champe S.P., Yager L., Kubota I., Tsugita A.;
+RT   "Primary structure of internal peptide VII of T-even bacteriophages.";
+RL   J. Mol. Biol. 117:521-524(1977).
+CC   -!- FUNCTION: Gp22 functions in head assembly.
+CC   -!- FUNCTION: Internal peptide VII: Cleavage product of Gp22 that is
+CC       incorporated into the mature phage head.
+CC   ---------------------------------------------------------------------------
+CC   Copyrighted by the UniProt Consortium, see https://www.uniprot.org/terms
+CC   Distributed under the Creative Commons Attribution (CC BY 4.0) License
+CC   ---------------------------------------------------------------------------
+DR   PIR; A04348; A04348.
+DR   AlphaFoldDB; P21596; -.
+PE   1: Evidence at protein level;
+KW   Direct protein sequencing.
+FT   PEPTIDE         1..23
+FT                   /note="Internal peptide VII"
+FT                   /id="PRO_0000003336"
+FT   REGION          1..23
+FT                   /note="Disordered"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        7..23
+FT                   /note="Basic and acidic residues"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   NON_TER         1
+FT   NON_TER         23
+SQ   SEQUENCE   23 AA;  2690 MW;  FE4CE139DDDF2B6F CRC64;
+     KAEEEVEKNK EEAEEEAEKK IAE
+//
+ID   VA003_VACCW             Reviewed;          72 AA.
+AC   Q805P9;
+DT   21-SEP-2011, integrated into UniProtKB/Swiss-Prot.
+DT   01-JUN-2003, sequence version 1.
+DT   02-SEP-2026, entry version 31.
+DE   RecName: Full=Uncharacterized protein VACWR003;
+GN   OrderedLocusNames=VACWR003;
+GN   and
+GN   OrderedLocusNames=VACWR216;
+OS   Vaccinia virus (strain Western Reserve) (VACV) (Vaccinia virus (strain
+OS   WR)).
+OC   Viruses; Varidnaviria; Bamfordvirae; Nucleocytoviricota; Pokkesviricetes;
+OC   Chitovirales; Poxviridae; Chordopoxvirinae; Orthopoxvirus; Vaccinia virus.
+OX   NCBI_TaxID=10254;
+OH   NCBI_TaxID=9913; Bos taurus (Bovine).
+RN   [1]
+RP   NUCLEOTIDE SEQUENCE [LARGE SCALE GENOMIC DNA].
+RA   Esposito J.J., Frace A.M., Sammons S.A., Olsen-Rasmussen M., Osborne J.,
+RA   Wohlhueter R.;
+RT   "Sequencing of the coding region of Vaccinia-WR to an average 9-fold
+RT   redundancy and an error rate of 0.16/10kb.";
+RL   Submitted (FEB-2003) to the EMBL/GenBank/DDBJ databases.
+CC   ---------------------------------------------------------------------------
+CC   Copyrighted by the UniProt Consortium, see https://www.uniprot.org/terms
+CC   Distributed under the Creative Commons Attribution (CC BY 4.0) License
+CC   ---------------------------------------------------------------------------
+DR   EMBL; AY243312; AAO89282.1; -; Genomic_DNA.
+DR   EMBL; AY243312; AAO89495.1; -; Genomic_DNA.
+DR   RefSeq; YP_232885.1; NC_006998.1.
+DR   RefSeq; YP_233098.1; NC_006998.1.
+DR   AlphaFoldDB; Q805P9; -.
+DR   DNASU; 3707613; -.
+DR   DNASU; 3707618; -.
+DR   GeneID; 3707613; -.
+DR   GeneID; 3707618; -.
+DR   KEGG; vg:3707613; -.
+DR   KEGG; vg:3707618; -.
+DR   Proteomes; UP000000344; Segment.
+PE   4: Predicted;
+KW   Reference proteome.
+FT   CHAIN           1..72
+FT                   /note="Uncharacterized protein VACWR003"
+FT                   /id="PRO_0000412618"
+SQ   SEQUENCE   72 AA;  7884 MW;  3AEEC745781E7468 CRC64;
+     MDSLRPVVVV NWIQINFHID IVKGITGYGF AFICGRDGVR ICSETTRRTD DVSGYSVSYS
+     TFCLGNTCLA SG
+//
+ID   VIRB7_AGRFC             Reviewed;          55 AA.
+AC   P17797;
+DT   01-AUG-1990, integrated into UniProtKB/Swiss-Prot.
+DT   01-NOV-1990, sequence version 2.
+DT   04-NOV-2026, entry version 140.
+DE   RecName: Full=Type IV secretion system outer membrane lipoprotein VirB7 {ECO:0000305};
+DE   Flags: Precursor;
+GN   Name=virB7 {ECO:0000303|PubMed:2194232, ECO:0000303|PubMed:2233252,
+GN   ECO:0000303|PubMed:2370849}; OrderedLocusNames=Atu6173;
+GN   ORFNames=AGR_pTi_10.1;
+OS   Agrobacterium fabrum (strain C58 / ATCC 33970) (Agrobacterium tumefaciens
+OS   (strain C58)).
+OG   Plasmid pTiC58.
+OC   Bacteria; Pseudomonadati; Pseudomonadota; Alphaproteobacteria;
+OC   Hyphomicrobiales; Rhizobiaceae; Rhizobium/Agrobacterium group;
+OC   Agrobacterium; Agrobacterium tumefaciens complex.
+OX   NCBI_TaxID=176299;
+RN   [1]
+RP   NUCLEOTIDE SEQUENCE [GENOMIC DNA].
+RX   PubMed=2370849; DOI=10.1007/bf00261729;
+RA   Kuldau G.A., de Vos G., Owen J., McCaffrey G., Zambryski P.;
+RT   "The virB operon of Agrobacterium tumefaciens pTiC58 encodes 11 open
+RT   reading frames.";
+RL   Mol. Gen. Genet. 221:256-266(1990).
+RN   [2]
+RP   NUCLEOTIDE SEQUENCE [GENOMIC DNA].
+RX   PubMed=2194232; DOI=10.1016/0147-619x(90)90028-b;
+RA   Rogowsky P.M., Powell B.S., Shirasu K., Lin T.-S., Morel P., Zyprian E.M.,
+RA   Steck T.R., Kado C.I.;
+RT   "Molecular characterization of the vir regulon of Agrobacterium
+RT   tumefaciens: complete nucleotide sequence and gene organization of the
+RT   28.63-kbp regulon cloned as a single unit.";
+RL   Plasmid 23:85-106(1990).
+RN   [3]
+RP   NUCLEOTIDE SEQUENCE [GENOMIC DNA].
+RX   PubMed=2233252; DOI=10.1111/j.1365-2958.1990.tb00690.x;
+RA   Shirasu K., Morel P., Kado C.I.;
+RT   "Characterization of the virB operon of an Agrobacterium tumefaciens Ti
+RT   plasmid: nucleotide sequence and protein analysis.";
+RL   Mol. Microbiol. 4:1153-1163(1990).
+RN   [4]
+RP   NUCLEOTIDE SEQUENCE [LARGE SCALE GENOMIC DNA].
+RX   PubMed=11743193; DOI=10.1126/science.1066804;
+RA   Wood D.W., Setubal J.C., Kaul R., Monks D.E., Kitajima J.P., Okura V.K.,
+RA   Zhou Y., Chen L., Wood G.E., Almeida N.F. Jr., Woo L., Chen Y.,
+RA   Paulsen I.T., Eisen J.A., Karp P.D., Bovee D. Sr., Chapman P.,
+RA   Clendenning J., Deatherage G., Gillet W., Grant C., Kutyavin T., Levy R.,
+RA   Li M.-J., McClelland E., Palmieri A., Raymond C., Rouse G.,
+RA   Saenphimmachak C., Wu Z., Romero P., Gordon D., Zhang S., Yoo H., Tao Y.,
+RA   Biddle P., Jung M., Krespan W., Perry M., Gordon-Kamm B., Liao L., Kim S.,
+RA   Hendrick C., Zhao Z.-Y., Dolan M., Chumley F., Tingey S.V., Tomb J.-F.,
+RA   Gordon M.P., Olson M.V., Nester E.W.;
+RT   "The genome of the natural genetic engineer Agrobacterium tumefaciens
+RT   C58.";
+RL   Science 294:2317-2323(2001).
+RN   [5]
+RP   NUCLEOTIDE SEQUENCE [LARGE SCALE GENOMIC DNA].
+RC   STRAIN=C58 / ATCC 33970;
+RX   PubMed=11743194; DOI=10.1126/science.1066803;
+RA   Goodner B., Hinkle G., Gattung S., Miller N., Blanchard M., Qurollo B.,
+RA   Goldman B.S., Cao Y., Askenazi M., Halling C., Mullin L., Houmiel K.,
+RA   Gordon J., Vaudin M., Iartchouk O., Epp A., Liu F., Wollam C., Allinger M.,
+RA   Doughty D., Scott C., Lappas C., Markelz B., Flanagan C., Crowell C.,
+RA   Gurson J., Lomo C., Sear C., Strub G., Cielo C., Slater S.;
+RT   "Genome sequence of the plant pathogen and biotechnology agent
+RT   Agrobacterium tumefaciens C58.";
+RL   Science 294:2323-2328(2001).
+RN   [6]
+RP   SUBCELLULAR LOCATION.
+RC   STRAIN=C58 / ATCC 33970;
+RX   PubMed=22027007; DOI=10.1128/mbio.00218-11;
+RA   Aguilar J., Cameron T.A., Zupan J., Zambryski P.;
+RT   "Membrane and core periplasmic Agrobacterium tumefaciens virulence Type IV
+RT   secretion system components localize to multiple sites around the bacterial
+RT   perimeter during lateral attachment to plant cells.";
+RL   MBio 2:e00218-e00218(2011).
+CC   -!- FUNCTION: Component of the VirB/VirD4 type IV secretion system (T4SS),
+CC       which translocates transfer DNA (T-DNA) and virulence effector proteins
+CC       into plant host cells, leading to crown gall disease (By similarity).
+CC       The VirB7 subunit stabilizes VirB9 by the formation of a disulfide
+CC       cross-link (By similarity). The VirB7-VirB9 heterodimer plays a
+CC       critical role in stabilizing other VirB proteins to promote the
+CC       assembly of a functional transport apparatus (By similarity).
+CC       {ECO:0000250|UniProtKB:P0A3W4}.
+CC   -!- SUBUNIT: The core secretion machinery of the VirB/VirD4 T4SS is
+CC       composed of cytoplasmic ATPases that form the energy center, an inner
+CC       membrane complex (IMC), an outer membrane core complex (OMCC) and a
+CC       stalk (or cylinder) that connects the IMC and the OMCC (By similarity).
+CC       This subunit is part of the OMCC (By similarity). It forms homodimers
+CC       (By similarity). Interacts with VirB9 (By similarity). Forms a
+CC       disulfide-linked heterodimer with VirB9 (By similarity).
+CC       {ECO:0000250|UniProtKB:O50334, ECO:0000250|UniProtKB:P0A3W4}.
+CC   -!- SUBCELLULAR LOCATION: Cell outer membrane
+CC       {ECO:0000250|UniProtKB:P0A3W4}; Lipid-anchor
+CC       {ECO:0000250|UniProtKB:P0A3W4}; Periplasmic side
+CC       {ECO:0000250|UniProtKB:P0A3W4}. Note=Localizes to multiple foci around
+CC       the bacterial cell perimeter during lateral attachment to plant cells.
+CC       {ECO:0000269|PubMed:22027007}.
+CC   ---------------------------------------------------------------------------
+CC   Copyrighted by the UniProt Consortium, see https://www.uniprot.org/terms
+CC   Distributed under the Creative Commons Attribution (CC BY 4.0) License
+CC   ---------------------------------------------------------------------------
+DR   EMBL; X53264; CAA37360.1; -; Genomic_DNA.
+DR   EMBL; J03320; AAA91597.1; -; Genomic_DNA.
+DR   EMBL; AE007871; AAL46409.1; -; Genomic_DNA.
+DR   PIR; AC3249; AC3249.
+DR   PIR; S12347; B7AG58.
+DR   RefSeq; WP_010891497.1; NC_003065.3.
+DR   AlphaFoldDB; P17797; -.
+DR   IntAct; P17797; 1.
+DR   EnsemblBacteria; AAL46409; AAL46409; Atu6173.
+DR   GeneID; 86882428; -.
+DR   KEGG; atu:Atu6173; -.
+DR   HOGENOM; CLU_3021583_0_0_5; -.
+DR   OMA; CKGAAFQ; -.
+DR   OrthoDB; 7284987at2; -.
+DR   BioCyc; AGRO:ATU6173-MONOMER; -.
+DR   Proteomes; UP000000813; Plasmid Ti.
+DR   GO; GO:0009279; C:cell outer membrane; ISS:UniProtKB.
+DR   GO; GO:0043684; C:type IV secretion system complex; IGC:PAMGO_GAT.
+DR   GO; GO:0030255; P:protein secretion by the type IV secretion system; IGC:PAMGO_GAT.
+DR   InterPro; IPR035545; VirB7.
+DR   NCBIfam; NF010433; PRK13859.1; 1.
+DR   Pfam; PF17413; VirB7; 1.
+DR   PROSITE; PS51257; PROKAR_LIPOPROTEIN; 1.
+PE   3: Inferred from homology;
+KW   Cell outer membrane; Disulfide bond; Lipoprotein; Membrane; Palmitate;
+KW   Plasmid; Protein transport; Reference proteome; Signal; Transport;
+KW   Virulence.
+FT   SIGNAL          1..14
+FT                   /evidence="ECO:0000255|PROSITE-ProRule:PRU00303"
+FT   CHAIN           15..55
+FT                   /note="Type IV secretion system outer membrane lipoprotein
+FT                   VirB7"
+FT                   /id="PRO_0000022669"
+FT   LIPID           15
+FT                   /note="N-palmitoyl cysteine"
+FT                   /evidence="ECO:0000255|PROSITE-ProRule:PRU00303"
+FT   LIPID           15
+FT                   /note="S-diacylglycerol cysteine"
+FT                   /evidence="ECO:0000255|PROSITE-ProRule:PRU00303"
+FT   DISULFID        24
+FT                   /note="Interchain (with C-262 in VirB9); in heterodimeric
+FT                   form"
+FT                   /evidence="ECO:0000250|UniProtKB:P0A3W4"
+FT   DISULFID        24
+FT                   /note="Interchain; in homodimeric form"
+FT                   /evidence="ECO:0000250|UniProtKB:P0A3W4"
+FT   CONFLICT        13
+FT                   /note="G -> S (in Ref. 2 and 3)"
+FT                   /evidence="ECO:0000305"
+SQ   SEQUENCE   55 AA;  5872 MW;  A323988F153896EF CRC64;
+     MKYCLLCLAL ALGGCQTNDK LASCKGPIFP LNVGRWQPTP SDLQLSNVGG RHEGV
+//
+ID   CO1A1_EQUSP             Reviewed;         895 AA.
+AC   C0HJN9;
+DT   22-JUL-2015, integrated into UniProtKB/Swiss-Prot.
+DT   22-JUL-2015, sequence version 1.
+DT   04-NOV-2026, entry version 27.
+DE   RecName: Full=Collagen alpha-1(I) chain {ECO:0000303|PubMed:25799987};
+DE   AltName: Full=Alpha-1 type I collagen {ECO:0000250|UniProtKB:P02452};
+DE   Flags: Fragments;
+GN   Name=COL1A1 {ECO:0000250|UniProtKB:P02452};
+OS   Equus sp.
+OC   Eukaryota; Metazoa; Chordata; Craniata; Vertebrata; Euteleostomi; Mammalia;
+OC   Eutheria; Laurasiatheria; Perissodactyla; Equidae; Equus.
+OX   NCBI_TaxID=46122 {ECO:0000303|PubMed:25799987};
+RN   [1] {ECO:0000305}
+RP   PROTEIN SEQUENCE, AND IDENTIFICATION BY MASS SPECTROMETRY.
+RC   TISSUE=Bone {ECO:0000303|PubMed:25799987};
+RX   PubMed=25799987; DOI=10.1038/nature14249;
+RA   Welker F., Collins M.J., Thomas J.A., Wadsley M., Brace S., Cappellini E.,
+RA   Turvey S.T., Reguero M., Gelfo J.N., Kramarz A., Burger J.,
+RA   Thomas-Oates J., Ashford D.A., Ashton P.D., Rowsell K., Porter D.M.,
+RA   Kessler B., Fischer R., Baessmann C., Kaspar S., Olsen J.V., Kiley P.,
+RA   Elliott J.A., Kelstrup C.D., Mullin V., Hofreiter M., Willerslev E.,
+RA   Hublin J.J., Orlando L., Barnes I., MacPhee R.D.;
+RT   "Ancient proteins resolve the evolutionary history of Darwin's South
+RT   American ungulates.";
+RL   Nature 522:81-84(2015).
+CC   -!- FUNCTION: Type I collagen is a member of group I collagen (fibrillar
+CC       forming collagen). {ECO:0000305}.
+CC   -!- SUBUNIT: Trimers of one alpha 2(I) and two alpha 1(I) chains.
+CC       {ECO:0000305}.
+CC   -!- SUBCELLULAR LOCATION: Secreted. Secreted, extracellular space.
+CC       Secreted, extracellular space, extracellular matrix {ECO:0000305}.
+CC   -!- TISSUE SPECIFICITY: Forms the fibrils of tendon, ligaments and bones.
+CC       In bones, the fibrils are mineralized with calcium hydroxyapatite.
+CC       {ECO:0000305}.
+CC   -!- PTM: Prolines at the third position of the tripeptide repeating unit
+CC       (G-X-Y) are hydroxylated in some or all of the chains. {ECO:0000305}.
+CC   -!- MISCELLANEOUS: These protein fragments were extracted from fossils. The
+CC       tryptic peptides required multiple purification steps in order to
+CC       eliminate contaminants and to increase the concentration of peptidic
+CC       material. {ECO:0000305|PubMed:25799987}.
+CC   -!- SIMILARITY: Belongs to the fibrillar collagen family. {ECO:0000305}.
+CC   ---------------------------------------------------------------------------
+CC   Copyrighted by the UniProt Consortium, see https://www.uniprot.org/terms
+CC   Distributed under the Creative Commons Attribution (CC BY 4.0) License
+CC   ---------------------------------------------------------------------------
+DR   AlphaFoldDB; C0HJN9; -.
+DR   GO; GO:0031012; C:extracellular matrix; IEA:TreeGrafter.
+DR   GO; GO:0030020; F:extracellular matrix structural constituent conferring tensile strength; IEA:TreeGrafter.
+DR   GO; GO:0030198; P:extracellular matrix organization; IEA:TreeGrafter.
+DR   InterPro; IPR008160; Collagen.
+DR   PANTHER; PTHR24023; COLLAGEN ALPHA; 1.
+DR   PANTHER; PTHR24023:SF1082; COLLAGEN TRIPLE HELIX REPEAT; 1.
+DR   Pfam; PF01391; Collagen; 5.
+PE   1: Evidence at protein level;
+KW   Calcium; Collagen; Direct protein sequencing; Extracellular matrix;
+KW   Hydroxylation; Phosphoprotein; Repeat; Secreted.
+FT   CHAIN           1..895
+FT                   /note="Collagen alpha-1(I) chain"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT                   /id="PRO_0000433493"
+FT   REGION          1..895
+FT                   /note="Disordered"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        20..39
+FT                   /note="Low complexity"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        51..65
+FT                   /note="Basic and acidic residues"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        98..114
+FT                   /note="Low complexity"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        137..150
+FT                   /note="Low complexity"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        152..164
+FT                   /note="Pro residues"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        198..237
+FT                   /note="Low complexity"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        302..336
+FT                   /note="Low complexity"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        348..374
+FT                   /note="Low complexity"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        383..399
+FT                   /note="Low complexity"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        553..564
+FT                   /note="Low complexity"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        575..593
+FT                   /note="Low complexity"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        595..607
+FT                   /note="Pro residues"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        608..635
+FT                   /note="Low complexity"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        660..669
+FT                   /note="Low complexity"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        679..703
+FT                   /note="Low complexity"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        741..751
+FT                   /note="Pro residues"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        753..768
+FT                   /note="Low complexity"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        787..802
+FT                   /note="Pro residues"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        823..838
+FT                   /note="Low complexity"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   COMPBIAS        853..886
+FT                   /note="Low complexity"
+FT                   /evidence="ECO:0000256|SAM:MobiDB-lite"
+FT   MOD_RES         90
+FT                   /note="Phosphoserine"
+FT                   /evidence="ECO:0000250|UniProtKB:P02454"
+FT   MOD_RES         556
+FT                   /note="Phosphoserine"
+FT                   /evidence="ECO:0000250|UniProtKB:P02454"
+FT   UNSURE          11
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          77
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          83
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          92
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          125
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          224
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          275
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          294
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          296
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          344
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          350
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          451
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          473
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          507
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          519
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          534
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          538
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          608
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          702
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          711
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          720
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          750
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          823
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          843
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          882
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          885
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   UNSURE          889
+FT                   /note="I or L"
+FT                   /evidence="ECO:0000269|PubMed:25799987"
+FT   NON_CONS        87..88
+FT                   /evidence="ECO:0000303|PubMed:25799987"
+FT   NON_CONS        288..289
+FT                   /evidence="ECO:0000303|PubMed:25799987"
+FT   NON_CONS        303..304
+FT                   /evidence="ECO:0000303|PubMed:25799987"
+FT   NON_CONS        404..405
+FT                   /evidence="ECO:0000303|PubMed:25799987"
+FT   NON_CONS        482..483
+FT                   /evidence="ECO:0000303|PubMed:25799987"
+FT   NON_CONS        500..501
+FT                   /evidence="ECO:0000303|PubMed:25799987"
+FT   NON_CONS        532..533
+FT                   /evidence="ECO:0000303|PubMed:25799987"
+FT   NON_CONS        565..566
+FT                   /evidence="ECO:0000303|PubMed:25799987"
+FT   NON_CONS        590..591
+FT                   /evidence="ECO:0000303|PubMed:25799987"
+FT   NON_CONS        617..618
+FT                   /evidence="ECO:0000303|PubMed:25799987"
+FT   NON_CONS        655..656
+FT                   /evidence="ECO:0000303|PubMed:25799987"
+FT   NON_CONS        715..716
+FT                   /evidence="ECO:0000303|PubMed:25799987"
+FT   NON_CONS        838..839
+FT                   /evidence="ECO:0000303|PubMed:25799987"
+SQ   SEQUENCE   895 AA;  79214 MW;  FBA66215183F694F CRC64;
+     GPMGPSGPRG IPGPPGAPGP QGFQGPPGEP GEPGASGPMG PRGPPGPPGK NGDDGEAGKP
+     GRPGERGPPG PQGARGIPGT AGIPGMKGFS GIDGAKGDAG PAGPKGEPGS PGENGAPGQM
+     GPRGIPGERG RPGAPGPAGA RGNDGATGAA GPPGPTGPAG PPGFPGAVGA KGEAGPQGAR
+     GSEGPQGVRG EPGPPGPAGA AGPAGNPGAD GQPGAKGANG APGIAGAPGF PGARGPSGPQ
+     GPSGPPGPKG NSGEPGAPGN KGDTGAKGEP GPTGIQGPPG PAGEEGKRGE PGPIGIPGPP
+     GERGFPGADG VAGPKGPAGE RGAPGPAGPK GSPGEAGRPG EAGIPGAKGI TGSPGSPGPD
+     GKTGPPGPAG QDGRPGPPGP PGARGQAGVM GFPGPKGAAG EPGKGVPGPP GAVGPAGKDG
+     EAGAQGPPGP AGPAGERGEQ GPAGSPGFQG IPGPAGPPGE SGKPGEQGVP GDIGAPGPSG
+     ARGFPGERGV QGPPGPAGPR SQGAPGIQGM PGERGAAGIP GPKGDRGDAG PKGITGPIGP
+     PGPAGAPGDK GETGPSGPAG PTGARRGEPG PPGPAGFAGP PGADGQPGAK GDAGPPGPAG
+     PAGPPGPIGS VGAPGPKGSA GPPGATGFPG AAGRVGPPGP SGNAGPPGPP GPVGKGPRGE
+     TGPAGRPGEA GPPGPPGPAG EKGSPGADGP AGAPGTPGPQ GIAGQRGVVG IPGQRGFPGI
+     PGPSGEPGKQ GPSGASGERG PPGPVGPPGI AGPPGESGRE GSPGAEGSAG RDGSPGPKGD
+     RGETGPAGPP GAPGAPGAPG PVGPAGKSGD RGEAGPAGPA GPIGPVGARG PAGPQGPRGF
+     SGIQGPPGPP GSPGEQGPSG ASGPAGPRGP PGSAGAPGKD GINGIPGPIG PPGPR
+//
+ID   ANTR2_ARATH             Reviewed;         541 AA.
+AC   Q8GX78; O23065;
+DT   29-APR-2008, integrated into UniProtKB/Swiss-Prot.
+DT   01-MAR-2003, sequence version 1.
+DT   04-NOV-2026, entry version 141.
+DE   RecName: Full=Ascorbate transporter, chloroplastic {ECO:0000303|PubMed:25557369};
+DE   AltName: Full=Phosphate transporter PHT4;4;
+DE            Short=AtPHT4;4;
+DE   AltName: Full=Probable anion transporter 2;
+DE   Flags: Precursor;
+GN   Name=PHT4;4; Synonyms=ANTR2; OrderedLocusNames=At4g00370;
+GN   ORFNames=A_IG005I10_nn, F5I10.7;
+OS   Arabidopsis thaliana (Mouse-ear cress).
+OC   Eukaryota; Viridiplantae; Streptophyta; Embryophyta; Tracheophyta;
+OC   Spermatophyta; Magnoliopsida; eudicotyledons; Gunneridae; Pentapetalae;
+OC   rosids; malvids; Brassicales; Brassicaceae; Camelineae; Arabidopsis.
+OX   NCBI_TaxID=3702;
+RN   [1]
+RP   NUCLEOTIDE SEQUENCE [LARGE SCALE GENOMIC DNA].
+RC   STRAIN=cv. Columbia;
+RX   PubMed=10617198; DOI=10.1038/47134;
+RA   Mayer K.F.X., Schueller C., Wambutt R., Murphy G., Volckaert G., Pohl T.,
+RA   Duesterhoeft A., Stiekema W., Entian K.-D., Terryn N., Harris B.,
+RA   Ansorge W., Brandt P., Grivell L.A., Rieger M., Weichselgartner M.,
+RA   de Simone V., Obermaier B., Mache R., Mueller M., Kreis M., Delseny M.,
+RA   Puigdomenech P., Watson M., Schmidtheini T., Reichert B., Portetelle D.,
+RA   Perez-Alonso M., Boutry M., Bancroft I., Vos P., Hoheisel J.,
+RA   Zimmermann W., Wedler H., Ridley P., Langham S.-A., McCullagh B.,
+RA   Bilham L., Robben J., van der Schueren J., Grymonprez B., Chuang Y.-J.,
+RA   Vandenbussche F., Braeken M., Weltjens I., Voet M., Bastiaens I., Aert R.,
+RA   Defoor E., Weitzenegger T., Bothe G., Ramsperger U., Hilbert H., Braun M.,
+RA   Holzer E., Brandt A., Peters S., van Staveren M., Dirkse W., Mooijman P.,
+RA   Klein Lankhorst R., Rose M., Hauf J., Koetter P., Berneiser S., Hempel S.,
+RA   Feldpausch M., Lamberth S., Van den Daele H., De Keyser A., Buysshaert C.,
+RA   Gielen J., Villarroel R., De Clercq R., van Montagu M., Rogers J.,
+RA   Cronin A., Quail M.A., Bray-Allen S., Clark L., Doggett J., Hall S.,
+RA   Kay M., Lennard N., McLay K., Mayes R., Pettett A., Rajandream M.A.,
+RA   Lyne M., Benes V., Rechmann S., Borkova D., Bloecker H., Scharfe M.,
+RA   Grimm M., Loehnert T.-H., Dose S., de Haan M., Maarse A.C., Schaefer M.,
+RA   Mueller-Auer S., Gabel C., Fuchs M., Fartmann B., Granderath K., Dauner D.,
+RA   Herzl A., Neumann S., Argiriou A., Vitale D., Liguori R., Piravandi E.,
+RA   Massenet O., Quigley F., Clabauld G., Muendlein A., Felber R., Schnabl S.,
+RA   Hiller R., Schmidt W., Lecharny A., Aubourg S., Chefdor F., Cooke R.,
+RA   Berger C., Monfort A., Casacuberta E., Gibbons T., Weber N., Vandenbol M.,
+RA   Bargues M., Terol J., Torres A., Perez-Perez A., Purnelle B., Bent E.,
+RA   Johnson S., Tacon D., Jesse T., Heijnen L., Schwarz S., Scholler P.,
+RA   Heber S., Francs P., Bielke C., Frishman D., Haase D., Lemcke K.,
+RA   Mewes H.-W., Stocker S., Zaccaria P., Bevan M., Wilson R.K.,
+RA   de la Bastide M., Habermann K., Parnell L., Dedhia N., Gnoj L., Schutz K.,
+RA   Huang E., Spiegel L., Sekhon M., Murray J., Sheet P., Cordes M.,
+RA   Abu-Threideh J., Stoneking T., Kalicki J., Graves T., Harmon G.,
+RA   Edwards J., Latreille P., Courtney L., Cloud J., Abbott A., Scott K.,
+RA   Johnson D., Minx P., Bentley D., Fulton B., Miller N., Greco T., Kemp K.,
+RA   Kramer J., Fulton L., Mardis E., Dante M., Pepin K., Hillier L.W.,
+RA   Nelson J., Spieth J., Ryan E., Andrews S., Geisel C., Layman D., Du H.,
+RA   Ali J., Berghoff A., Jones K., Drone K., Cotton M., Joshu C., Antonoiu B.,
+RA   Zidanic M., Strong C., Sun H., Lamar B., Yordan C., Ma P., Zhong J.,
+RA   Preston R., Vil D., Shekher M., Matero A., Shah R., Swaby I.K.,
+RA   O'Shaughnessy A., Rodriguez M., Hoffman J., Till S., Granat S., Shohdy N.,
+RA   Hasegawa A., Hameed A., Lodhi M., Johnson A., Chen E., Marra M.A.,
+RA   Martienssen R., McCombie W.R.;
+RT   "Sequence and analysis of chromosome 4 of the plant Arabidopsis thaliana.";
+RL   Nature 402:769-777(1999).
+RN   [2]
+RP   GENOME REANNOTATION.
+RC   STRAIN=cv. Columbia;
+RX   PubMed=27862469; DOI=10.1111/tpj.13415;
+RA   Cheng C.Y., Krishnakumar V., Chan A.P., Thibaud-Nissen F., Schobel S.,
+RA   Town C.D.;
+RT   "Araport11: a complete reannotation of the Arabidopsis thaliana reference
+RT   genome.";
+RL   Plant J. 89:789-804(2017).
+RN   [3]
+RP   GENOME REANNOTATION.
+RC   STRAIN=cv. Columbia;
+RG   The Arabidopsis Information Resource (TAIR);
+RT   "Community-consensus reference genome of Arabidopsis thaliana Col-0.";
+RL   Submitted (FEB-2026) to the EMBL/GenBank/DDBJ databases.
+RN   [4]
+RP   NUCLEOTIDE SEQUENCE [LARGE SCALE MRNA].
+RC   STRAIN=cv. Columbia;
+RX   PubMed=11910074; DOI=10.1126/science.1071006;
+RA   Seki M., Narusaka M., Kamiya A., Ishida J., Satou M., Sakurai T.,
+RA   Nakajima M., Enju A., Akiyama K., Oono Y., Muramatsu M., Hayashizaki Y.,
+RA   Kawai J., Carninci P., Itoh M., Ishii Y., Arakawa T., Shibata K.,
+RA   Shinagawa A., Shinozaki K.;
+RT   "Functional annotation of a full-length Arabidopsis cDNA collection.";
+RL   Science 296:141-145(2002).
+RN   [5]
+RP   NUCLEOTIDE SEQUENCE [LARGE SCALE MRNA].
+RC   STRAIN=cv. Columbia;
+RX   PubMed=14593172; DOI=10.1126/science.1088305;
+RA   Yamada K., Lim J., Dale J.M., Chen H., Shinn P., Palm C.J., Southwick A.M.,
+RA   Wu H.C., Kim C.J., Nguyen M., Pham P.K., Cheuk R.F., Karlin-Newmann G.,
+RA   Liu S.X., Lam B., Sakano H., Wu T., Yu G., Miranda M., Quach H.L.,
+RA   Tripp M., Chang C.H., Lee J.M., Toriumi M.J., Chan M.M., Tang C.C.,
+RA   Onodera C.S., Deng J.M., Akiyama K., Ansari Y., Arakawa T., Banh J.,
+RA   Banno F., Bowser L., Brooks S.Y., Carninci P., Chao Q., Choy N., Enju A.,
+RA   Goldsmith A.D., Gurjal M., Hansen N.F., Hayashizaki Y., Johnson-Hopson C.,
+RA   Hsuan V.W., Iida K., Karnes M., Khan S., Koesema E., Ishida J., Jiang P.X.,
+RA   Jones T., Kawai J., Kamiya A., Meyers C., Nakajima M., Narusaka M.,
+RA   Seki M., Sakurai T., Satou M., Tamse R., Vaysberg M., Wallender E.K.,
+RA   Wong C., Yamamura Y., Yuan S., Shinozaki K., Davis R.W., Theologis A.,
+RA   Ecker J.R.;
+RT   "Empirical analysis of transcriptional activity in the Arabidopsis
+RT   genome.";
+RL   Science 302:842-846(2003).
+RN   [6]
+RP   SUBCELLULAR LOCATION, TISSUE SPECIFICITY, DEVELOPMENTAL STAGE, GENE FAMILY,
+RP   AND NOMENCLATURE.
+RX   PubMed=14564522; DOI=10.1007/s00425-003-1121-5;
+RA   Roth C., Menzel G., Petetot J.M., Rochat-Hacker S., Poirier Y.;
+RT   "Characterization of a protein of the plastid inner envelope having
+RT   homology to animal inorganic phosphate, chloride and organic-anion
+RT   transporters.";
+RL   Planta 218:406-416(2004).
+RN   [7]
+RP   SUBCELLULAR LOCATION.
+RX   PubMed=18353780; DOI=10.1074/jbc.m709371200;
+RA   Pavon L.R., Lundh F., Lundin B., Mishra A., Persson B.L., Spetea C.;
+RT   "Arabidopsis ANTR1 is a thylakoid Na+-dependent phosphate transporter:
+RT   functional characterization in Escherichia coli.";
+RL   J. Biol. Chem. 283:13520-13527(2008).
+RN   [8]
+RP   FUNCTION.
+RX   PubMed=18086223; DOI=10.1111/j.1469-8137.2007.02331.x;
+RA   Guo B., Jin Y., Wussler C., Blancaflor E.B., Motes C.M., Versaw W.K.;
+RT   "Functional analysis of the Arabidopsis PHT4 family of intracellular
+RT   phosphate transporters.";
+RL   New Phytol. 177:889-898(2008).
+RN   [9]
+RP   TISSUE SPECIFICITY, AND INDUCTION.
+RX   PubMed=19513231; DOI=10.4161/psb.3.10.6666;
+RA   Guo B., Irigoyen S., Fowler T.B., Versaw W.K.;
+RT   "Differential expression and phylogenetic analysis suggest specialization
+RT   of plastid-localized members of the PHT4 phosphate transporter family for
+RT   photosynthetic and heterotrophic tissues.";
+RL   Plant Signal. Behav. 3:784-790(2008).
+RN   [10]
+RP   FUNCTION, BIOPHYSICOCHEMICAL PROPERTIES, ACTIVITY REGULATION, TISSUE
+RP   SPECIFICITY, INDUCTION BY LIGHT, SUBCELLULAR LOCATION, AND DISRUPTION
+RP   PHENOTYPE.
+RX   PubMed=25557369; DOI=10.1038/ncomms6928;
+RA   Miyaji T., Kuromori T., Takeuchi Y., Yamaji N., Yokosho K., Shimazawa A.,
+RA   Sugimoto E., Omote H., Ma J.F., Shinozaki K., Moriyama Y.;
+RT   "AtPHT4;4 is a chloroplast-localized ascorbate transporter in
+RT   Arabidopsis.";
+RL   Nat. Commun. 6:5928-5928(2015).
+CC   -!- FUNCTION: Inorganic phosphate and probable anion transporter
+CC       (PubMed:18086223). Ascorbate transporter bridging the chloroplast
+CC       envelope. Transports ascorbate from the cytosol into the chloroplast.
+CC       Requires chloride ions and the presence of an electrochemical potential
+CC       across the membrane for activity (PubMed:25557369).
+CC       {ECO:0000269|PubMed:18086223, ECO:0000269|PubMed:25557369}.
+CC   -!- ACTIVITY REGULATION: Insensitive to dehydroascorbate, p-isoascorbate,
+CC       inorganic phosphate, glutamate, ATP, p-aminohippuric acid or
+CC       tetraethylammonium. {ECO:0000269|PubMed:25557369}.
+CC   -!- BIOPHYSICOCHEMICAL PROPERTIES:
+CC       Kinetic parameters:
+CC         KM=1.2 mM for ascorbate {ECO:0000269|PubMed:25557369};
+CC         Vmax=520 nmol/min/mg enzyme {ECO:0000269|PubMed:25557369};
+CC         Note=Ascorbate uptake shows an absolute requirement for Cl(-).
+CC         {ECO:0000269|PubMed:25557369};
+CC   -!- SUBCELLULAR LOCATION: Plastid, chloroplast inner membrane
+CC       {ECO:0000269|PubMed:14564522, ECO:0000269|PubMed:18353780,
+CC       ECO:0000269|PubMed:25557369}; Multi-pass membrane protein
+CC       {ECO:0000269|PubMed:14564522, ECO:0000269|PubMed:18353780}.
+CC   -!- TISSUE SPECIFICITY: Expressed in stems, developing siliques, leaf
+CC       mesophyll cells and sepals of mature flowers. Not detected in roots.
+CC       Detected in palisade tissue rather than spongy tissue from the leaves
+CC       (PubMed:25557369). {ECO:0000269|PubMed:14564522,
+CC       ECO:0000269|PubMed:19513231, ECO:0000269|PubMed:25557369}.
+CC   -!- DEVELOPMENTAL STAGE: Expressed in the developing embryo at the
+CC       upturned-U stage. {ECO:0000269|PubMed:14564522}.
+CC   -!- INDUCTION: Expressed with a circadian rhythm showing a peak during the
+CC       middle of the day (under long day conditions) (PubMed:19513231). Up-
+CC       regulated by light (PubMed:25557369). {ECO:0000269|PubMed:19513231,
+CC       ECO:0000269|PubMed:25557369}.
+CC   -!- DISRUPTION PHENOTYPE: No visible phenotype, but decreased reduced
+CC       ascorbate content in leaves and decreased xanthophyll cycle for heat
+CC       dissipation of excessive energy in photosynthesis.
+CC       {ECO:0000269|PubMed:25557369}.
+CC   -!- SIMILARITY: Belongs to the major facilitator superfamily. Sodium/anion
+CC       cotransporter (TC 2.A.1.14) family. {ECO:0000305}.
+CC   -!- SEQUENCE CAUTION:
+CC       Sequence=AAB62846.1; Type=Erroneous gene model prediction; Evidence={ECO:0000305};
+CC       Sequence=AAF02804.1; Type=Erroneous gene model prediction; Evidence={ECO:0000305};
+CC       Sequence=CAB80795.1; Type=Erroneous gene model prediction; Evidence={ECO:0000305};
+CC   ---------------------------------------------------------------------------
+CC   Copyrighted by the UniProt Consortium, see https://www.uniprot.org/terms
+CC   Distributed under the Creative Commons Attribution (CC BY 4.0) License
+CC   ---------------------------------------------------------------------------
+DR   EMBL; AF013293; AAB62846.1; ALT_SEQ; Genomic_DNA.
+DR   EMBL; AF195115; AAF02804.1; ALT_SEQ; Genomic_DNA.
+DR   EMBL; AL161471; CAB80795.1; ALT_SEQ; Genomic_DNA.
+DR   EMBL; CP002687; AEE81870.1; -; Genomic_DNA.
+DR   EMBL; OZ408686; CAO7045615.1; -; Genomic_DNA.
+DR   EMBL; AK118390; BAC43000.1; -; mRNA.
+DR   EMBL; BT009663; AAP78931.1; -; mRNA.
+DR   PIR; T01534; T01534.
+DR   RefSeq; NP_567175.2; NM_116261.4.
+DR   AlphaFoldDB; Q8GX78; -.
+DR   SMR; Q8GX78; -.
+DR   BioGRID; 13199; 4.
+DR   FunCoup; Q8GX78; 1042.
+DR   IntAct; Q8GX78; 5.
+DR   STRING; 3702.Q8GX78; -.
+DR   TCDB; 2.A.1.14.45; the major facilitator superfamily (mfs).
+DR   PaxDb; 3702-Q8GX78; -.
+DR   ProteomicsDB; 244469; -.
+DR   GeneID; 827908; -.
+DR   KEGG; ath:AT4G00370; -.
+DR   Araport; AT4G00370; -.
+DR   TAIR; AT4G00370; ANTR2.
+DR   eggNOG; KOG2532; Eukaryota.
+DR   HOGENOM; CLU_001265_5_11_1; -.
+DR   InParanoid; Q8GX78; -.
+DR   OMA; AALWWWI; -.
+DR   OrthoDB; 2250022at2759; -.
+DR   PhylomeDB; Q8GX78; -.
+DR   PRO; PR:Q8GX78; -.
+DR   Proteomes; UP000006548; Chromosome 4.
+DR   Proteomes; UP001984100; Chromosome 4.
+DR   ExpressionAtlas; Q8GX78; baseline and differential.
+DR   GO; GO:0009507; C:chloroplast; HDA:TAIR.
+DR   GO; GO:0009941; C:chloroplast envelope; IDA:TAIR.
+DR   GO; GO:0009706; C:chloroplast inner membrane; IDA:UniProtKB.
+DR   GO; GO:0009536; C:plastid; IDA:TAIR.
+DR   GO; GO:0015229; F:L-ascorbic acid transmembrane transporter activity; IDA:TAIR.
+DR   GO; GO:0005315; F:phosphate transmembrane transporter activity; IDA:TAIR.
+DR   GO; GO:0015882; P:L-ascorbic acid transmembrane transport; IDA:TAIR.
+DR   GO; GO:0010028; P:xanthophyll cycle; IMP:TAIR.
+DR   CDD; cd17380; MFS_SLC17A9_like; 1.
+DR   FunFam; 1.20.1250.20:FF:000058; ascorbate transporter, chloroplastic isoform X1; 1.
+DR   FunFam; 1.20.1250.20:FF:000086; ascorbate transporter, chloroplastic isoform X2; 1.
+DR   Gene3D; 1.20.1250.20; MFS general substrate transporter like domains; 2.
+DR   InterPro; IPR011701; MFS.
+DR   InterPro; IPR020846; MFS_dom.
+DR   InterPro; IPR036259; MFS_trans_sf.
+DR   InterPro; IPR044777; SLC17A9-like.
+DR   PANTHER; PTHR11662:SF255; ASCORBATE TRANSPORTER, CHLOROPLASTIC; 1.
+DR   PANTHER; PTHR11662; SOLUTE CARRIER FAMILY 17; 1.
+DR   Pfam; PF07690; MFS_1; 1.
+DR   SUPFAM; SSF103473; MFS general substrate transporter; 1.
+DR   PROSITE; PS50850; MFS; 1.
+PE   1: Evidence at protein level;
+KW   Chloroplast; Membrane; Plastid; Plastid inner membrane; Reference proteome;
+KW   Transit peptide; Transmembrane; Transmembrane helix.
+FT   TRANSIT         1..28
+FT                   /note="Chloroplast"
+FT                   /evidence="ECO:0000255"
+FT   CHAIN           29..541
+FT                   /note="Ascorbate transporter, chloroplastic"
+FT                   /id="PRO_0000331535"
+FT   TRANSMEM        133..155
+FT                   /note="Helical"
+FT                   /evidence="ECO:0000255"
+FT   TRANSMEM        170..190
+FT                   /note="Helical"
+FT                   /evidence="ECO:0000255"
+FT   TRANSMEM        199..219
+FT                   /note="Helical"
+FT                   /evidence="ECO:0000255"
+FT   TRANSMEM        221..241
+FT                   /note="Helical"
+FT                   /evidence="ECO:0000255"
+FT   TRANSMEM        263..283
+FT                   /note="Helical"
+FT                   /evidence="ECO:0000255"
+FT   TRANSMEM        286..306
+FT                   /note="Helical"
+FT                   /evidence="ECO:0000255"
+FT   TRANSMEM        352..372
+FT                   /note="Helical"
+FT                   /evidence="ECO:0000255"
+FT   TRANSMEM        390..410
+FT                   /note="Helical"
+FT                   /evidence="ECO:0000255"
+FT   TRANSMEM        430..450
+FT                   /note="Helical"
+FT                   /evidence="ECO:0000255"
+FT   TRANSMEM        481..501
+FT                   /note="Helical"
+FT                   /evidence="ECO:0000255"
+FT   TRANSMEM        515..535
+FT                   /note="Helical"
+FT                   /evidence="ECO:0000255"
+SQ   SEQUENCE   541 AA;  59614 MW;  26BA44B8649FA351 CRC64;
+     MALGGLISNR NFGSFIGSGN GCQRLGKSGA EVSKLFPNAL LCRNHQPLQA SLHHESGHMR
+     RSFGCFLQPR MDSVIRFRNS IKINRSRAYY KSEESDITEG VVPSADGSAE AILVEGNLQN
+     ASPWWQQFPR RWVIVLLCFS SFLLCNMDRV NMSIAILPMS QEYNWSSATV GLIQSSFFWG
+     YLLTQILGGI WADKFGGKVV LGFGVVWWSF ATIMTPIAAR LGLPFLLVVR AFMGIGEGVA
+     MPAMNNMLSK WIPVSERSRS LALVYSGMYL GSVTGLAFSP MLITKFGWPS VFYSFGSLGS
+     IWFLLWLKFA YSSPKDDPDL SEEEKKVILG GSKPREPVTV IPWKLILSKP PVWALIISHF
+     CHNWGTFILL TWMPTYYNQV LKFNLTESGL LCVLPWLTMA VFANIGGWIA DTLVSRGLSI
+     TNVRKIMQSI GFLGPAFFLS QLSHVKTPAM AVLCMACSQG SDAFSQSGLY SNHQDIGPRY
+     AGVLLGLSNT AGVLAGVFGT AATGYILQRG SWDDVFKVAV ALYLIGTLVW NLFATGEKIL
+     D
+//
+ID   CAPSD_BPPHS             Reviewed;         427 AA.
+AC   P03641;
+DT   21-JUL-1986, integrated into UniProtKB/Swiss-Prot.
+DT   23-JAN-2007, sequence version 2.
+DT   04-NOV-2026, entry version 136.
+DE   RecName: Full=Capsid protein F;
+DE   AltName: Full=F protein;
+DE   AltName: Full=GPF;
+GN   Name=F;
+OS   Enterobacteria phage phiX174 (Isolate Sanger) (Bacteriophage phi-X174).
+OC   Viruses; Floreoviria; Sangervirae; Phixviricota; Microviricetes;
+OC   Bullavirales; Eubullaviridae; Sinsheimervirus; Escherichia phage phiX174.
+OX   NCBI_TaxID=1217068;
+OH   NCBI_TaxID=498388; Escherichia coli C.
+RN   [1]
+RP   NUCLEOTIDE SEQUENCE [GENOMIC DNA].
+RX   PubMed=870828; DOI=10.1038/265687a0;
+RA   Sanger F., Air G.M., Barrell B.G., Brown N.L., Coulson A.R., Fiddes J.C.,
+RA   Hutchison C.A. III, Slocombe P.M., Smith M.;
+RT   "Nucleotide sequence of bacteriophage phi X174 DNA.";
+RL   Nature 265:687-695(1977).
+RN   [2]
+RP   SEQUENCE REVISION.
+RX   PubMed=731693; DOI=10.1016/0022-2836(78)90346-7;
+RA   Sanger F., Coulson A.R., Friedmann T., Air G.M., Barrell B.G., Brown N.L.,
+RA   Fiddes J.C., Hutchison C.A. III, Slocombe P.M., Smith M.;
+RT   "The nucleotide sequence of bacteriophage phiX174.";
+RL   J. Mol. Biol. 125:225-246(1978).
+RN   [3]
+RP   PROTEIN SEQUENCE OF 2-95.
+RX   PubMed=794486; DOI=10.1016/s0022-2836(76)80076-9;
+RA   Air G.M.;
+RT   "Amino acid sequences from the gene F (capsid) protein of bacteriophage
+RT   phiX174.";
+RL   J. Mol. Biol. 107:433-443(1976).
+RN   [4]
+RP   PROTEIN SEQUENCE OF 86-427.
+RX   PubMed=731694; DOI=10.1016/0022-2836(78)90347-9;
+RA   Air G.M., Coulson A.R., Fiddes J.C., Friedmann T., Hutchison C.A. III,
+RA   Sanger F., Slocombe P.M., Smith A.J.H.;
+RT   "Nucleotide sequence of the F protein coding region of bacteriophage
+RT   phiX174 and the amino acid sequence of its product.";
+RL   J. Mol. Biol. 125:247-254(1978).
+RN   [5]
+RP   FUNCTION.
+RX   PubMed=11991963; DOI=10.1128/jvi.76.11.5350-5356.2002;
+RA   Hafenstein S., Fane B.A.;
+RT   "phi X174 genome-capsid interactions influence the biophysical properties
+RT   of the virion: evidence for a scaffolding-like function for the genome
+RT   during the final stages of morphogenesis.";
+RL   J. Virol. 76:5350-5356(2002).
+RN   [6]
+RP   X-RAY CRYSTALLOGRAPHY, SUBCELLULAR LOCATION, AND FUNCTION.
+RX   PubMed=1370343; DOI=10.1038/355137a0;
+RA   McKenna R., Xia D., Williangmann P., Ilag L.L., Krishnaswamy S.,
+RA   Rossmann M.G., Olson N.H., Baker T.S., Incardona N.L.;
+RT   "Atomic structure of single-stranded DNA bacteriophage phi X174 and its
+RT   functional implications.";
+RL   Nature 355:137-143(1992).
+RN   [7]
+RP   X-RAY CRYSTALLOGRAPHY, SUBCELLULAR LOCATION, AND FUNCTION.
+RX   PubMed=8158636; DOI=10.1006/jmbi.1994.1253;
+RA   McKenna R., Ilag L.L., Rossmann M.G.;
+RT   "Analysis of the single-stranded DNA bacteriophage phi X174, refined at a
+RT   resolution of 3.0 A.";
+RL   J. Mol. Biol. 237:517-543(1994).
+RN   [8]
+RP   X-RAY CRYSTALLOGRAPHY, INTERACTION WITH J PROTEIN, AND SUBCELLULAR
+RP   LOCATION.
+RX   PubMed=9305849; DOI=10.1038/38537;
+RA   Dokland T., McKenna R., Ilag L.L., Bowman B.R., Incardona N.L., Fane B.A.,
+RA   Rossmann M.G.;
+RT   "Structure of a viral procapsid with molecular scaffolding.";
+RL   Nature 389:308-313(1997).
+RN   [9] {ECO:0007744|PDB:1CD3}
+RP   X-RAY CRYSTALLOGRAPHY, SUBUNIT, AND SUBCELLULAR LOCATION.
+RX   PubMed=10329166; DOI=10.1006/jmbi.1999.2699;
+RA   Dokland T., Bernal R.A., Burch A., Pletnev S., Fane B.A., Rossmann M.G.;
+RT   "The role of scaffolding proteins in the assembly of the small, single-
+RT   stranded DNA virus phiX174.";
+RL   J. Mol. Biol. 288:595-608(1999).
+RN   [10]
+RP   FUNCTION, AND SUBCELLULAR LOCATION.
+RX   PubMed=29229840; DOI=10.1073/pnas.1716614114;
+RA   Sun Y., Roznowski A.P., Tokuda J.M., Klose T., Mauney A., Pollack L.,
+RA   Fane B.A., Rossmann M.G.;
+RT   "Structural changes of tailless bacteriophage PhiX174 during penetration of
+RT   bacterial cell walls.";
+RL   Proc. Natl. Acad. Sci. U.S.A. 114:13708-13713(2017).
+CC   -!- FUNCTION: Assembles to form an icosahedral capsid with a T=1 symmetry,
+CC       about 30 nm in diameter, and consisting of 60 capsid proteins F
+CC       (PubMed:11991963, PubMed:1370343, PubMed:8158636). Upon virus binding
+CC       to host cell, one of the spikes dissociates from the capsid and the
+CC       virus interacts with LPS through the exposed EF loops on the F proteins
+CC       (PubMed:29229840). After the genome had been ejected, the channel
+CC       formed by the F proteins at the unique fivefold axis remains open
+CC       (PubMed:29229840). {ECO:0000269|PubMed:11991963,
+CC       ECO:0000269|PubMed:1370343, ECO:0000269|PubMed:29229840,
+CC       ECO:0000269|PubMed:8158636}.
+CC   -!- SUBUNIT: Pentamerizes and interacts with H protein, G and B pentamers
+CC       to form 12S pre-assembly complex. By binding with protein D, induces
+CC       joining of twelve 12S complex to form the procapsid. The procapsid has
+CC       an external scaffold made of 240 copies of protein D, 60 copies of the
+CC       internally located B protein, and contains 60 copies of each of the
+CC       viral structural proteins F and G. Upon genome packaging, interacts
+CC       with protein J. The mature virion is composed of 60 copies each of the
+CC       F, G, and J proteins, and 12 copies of the H protein.
+CC       {ECO:0000269|PubMed:10329166, ECO:0000269|PubMed:9305849}.
+CC   -!- SUBCELLULAR LOCATION: Virion {ECO:0000269|PubMed:10329166,
+CC       ECO:0000269|PubMed:1370343, ECO:0000269|PubMed:29229840,
+CC       ECO:0000269|PubMed:8158636, ECO:0000269|PubMed:9305849}.
+CC   -!- SIMILARITY: Belongs to the microviridae F protein family.
+CC       {ECO:0000305}.
+CC   ---------------------------------------------------------------------------
+CC   Copyrighted by the UniProt Consortium, see https://www.uniprot.org/terms
+CC   Distributed under the Creative Commons Attribution (CC BY 4.0) License
+CC   ---------------------------------------------------------------------------
+DR   EMBL; J02482; AAA32578.1; -; Genomic_DNA.
+DR   PIR; B93185; ZFBPF4.
+DR   PDB; 1AL0; X-ray; 3.50 A; F=2-427.
+DR   PDB; 1CD3; X-ray; 3.50 A; F=2-427.
+DR   PDB; 1KVP; EM; 27.00 A; A=2-427.
+DR   PDB; 2BPA; X-ray; 3.00 A; 1=2-427.
+DR   PDB; 36CQ; EM; 2.76 A; B=1-427.
+DR   EMDB; EMD-77390; -.
+DR   SMR; P03641; -.
+DR   DIP; DIP-6198N; -.
+DR   IntAct; P03641; 2.
+DR   KEGG; vg:2546408; -.
+DR   EvolutionaryTrace; P03641; -.
+DR   Proteomes; UP000005893; Segment.
+DR   GO; GO:0039615; C:T=1 icosahedral viral capsid; IDA:UniProtKB.
+DR   GO; GO:0005198; F:structural molecule activity; IEA:InterPro.
+DR   GO; GO:0046718; P:symbiont entry into host cell; IEA:UniProtKB-KW.
+DR   FunFam; 2.60.169.10:FF:000001; Capsid protein F; 1.
+DR   Gene3D; 2.60.169.10; Microviridae F protein; 1.
+DR   InterPro; IPR016184; Capsid/spike_ssDNA_virus.
+DR   InterPro; IPR003514; Microviridae_protein_F.
+DR   InterPro; IPR037002; Microviridae_protein_F_sf.
+DR   Pfam; PF02305; Phage_F; 1.
+DR   SUPFAM; SSF88645; ssDNA viruses; 1.
+PE   1: Evidence at protein level;
+KW   3D-structure; Capsid protein; Direct protein sequencing;
+KW   Reference proteome; T=1 icosahedral capsid protein;
+KW   Viral genome ejection through host cell envelope;
+KW   Viral penetration into host cytoplasm; Virion; Virus entry into host cell.
+FT   INIT_MET        1
+FT                   /note="Removed; by host"
+FT                   /evidence="ECO:0000269|PubMed:794486"
+FT   CHAIN           2..427
+FT                   /note="Capsid protein F"
+FT                   /id="PRO_0000164890"
+FT   TURN            6..8
+FT                   /evidence="ECO:0007829|PDB:1AL0"
+FT   STRAND          11..14
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   STRAND          17..23
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   STRAND          25..36
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   STRAND          41..52
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   STRAND          55..58
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   STRAND          63..73
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   HELIX           74..88
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   HELIX           89..91
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   HELIX           92..96
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   STRAND          97..99
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   TURN            104..107
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   HELIX           108..110
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   STRAND          119..121
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   HELIX           122..131
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   HELIX           132..136
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   HELIX           149..151
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   HELIX           154..159
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   TURN            169..171
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   HELIX           193..211
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   HELIX           216..223
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   TURN            229..233
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   STRAND          236..245
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   STRAND          248..251
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   TURN            255..259
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   STRAND          261..264
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   STRAND          266..277
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   STRAND          280..291
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   STRAND          296..299
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   HELIX           302..305
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   STRAND          306..308
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   HELIX           311..314
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   HELIX           318..321
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   STRAND          327..330
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   HELIX           331..333
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   STRAND          343..346
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   HELIX           350..352
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   HELIX           361..363
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   STRAND          366..368
+FT                   /evidence="ECO:0007829|PDB:1AL0"
+FT   HELIX           380..384
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   HELIX           388..394
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   STRAND          402..415
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+FT   HELIX           420..424
+FT                   /evidence="ECO:0007829|PDB:2BPA"
+SQ   SEQUENCE   427 AA;  48483 MW;  837DE99C73F426BC CRC64;
+     MSNIQTGAER MPHDLSHLGF LAGQIGRLIT ISTTPVIAGD SFEMDAVGAL RLSPLRRGLA
+     IDSTVDIFTF YVPHRHVYGE QWIKFMKDGV NATPLPTVNT TGYIDHAAFL GTINPDTNKI
+     PKHLFQGYLN IYNNYFKAPW MPDRTEANPN ELNQDDARYG FRCCHLKNIW TAPLPPETEL
+     SRQMTTSTTS IDIMGLQAAY ANLHTDQERD YFMQRYHDVI SSFGGKTSYD ADNRPLLVMR
+     SNLWASGYDV DGTDQTSLGQ FSGRVQQTYK HSVPRFFVPE HGTMFTLALV RFPPTATKEI
+     QYLNAKGALT YTDIAGDPVL YGNLPPREIS MKDVFRSGDS SKKFKIAEGQ WYRYAPSYVS
+     PAYHLLEGFP FIQEPPSGDL QERVLIRHHD YDQCFQSVQL LQWNSQVKFN VTVYRNLPTT
+     RDSIMTS
+//

@@ -19,7 +19,7 @@ static ESL_OPTIONS cmd_options[] = {
   /* name             type          default  env  range toggles reqs incomp  help                                       docgroup*/
   { "-h",          eslARG_NONE,     FALSE,  NULL, NULL,  NULL,  NULL, NULL,  "show brief help on version and usage",                 0 },
   { "-f",          eslARG_NONE,     FALSE,  NULL, NULL,  NULL,  NULL, NULL,  "force; overwrite .ssi file if it exists",              0 },
-  { "-u",          eslARG_NONE,     FALSE,  NULL, NULL,  NULL,  NULL, NULL,  "parse UniProt db|acc|id names; index id and acc too",  0 },
+  { "-u",          eslARG_NONE,     FALSE,  NULL, NULL,  NULL,  NULL, NULL,  "parse UniProt db|acc|id names; index id and acc too",  0 },  // default for UniProt .dat files
   { "--informat",  eslARG_STRING,   FALSE,  NULL, NULL,  NULL,  NULL, NULL,  "specify that input file is in format <s>",             0 },
   { "--noacc",     eslARG_NONE,     FALSE,  NULL, NULL,  NULL,  NULL, NULL,  "don't index any accessions, only seq names",           0 },
   {  0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
@@ -82,6 +82,12 @@ esl_cmd_sindex(const char *topcmd, const ESL_SUBCMD *sub, int argc, char **argv)
   if      (status == eslENOTFOUND)   esl_fatal("failed to open SSI index %s", ssifile);
   else if (status == eslEOVERWRITE)  esl_fatal("SSI index %s already exists; delete or rename it", ssifile); 
   else if (status != eslOK)          esl_fatal("failed to create a new SSI index");
+
+  /* UniProt .dat seqs are named <db>|<acc>|<id>, as in UniProt FASTA
+   * files (see esl_sqfile.c::header_uniprot()), so -u is the default
+   * for them: then they can be fetched by <id> or <acc>.
+   */
+  if (sqfp->format == eslSQFILE_UNIPROT) do_uniprot = TRUE;
 
   if (esl_newssi_AddFile(ssifp, sqfp->filename, sqfp->format, &fh) != eslOK)
     esl_fatal("Failed to add sequence file %s to new SSI index\n", sqfp->filename);

@@ -31,6 +31,7 @@ static ESL_OPTIONS cmd_options[] = {
 };
 
 static void onefetch(FILE *ofp, ESL_SQFILE *sqfp, char *key, ESL_SQ **ret_sq);
+static int  key_matches(const char *key, const ESL_SQ *sq);
 static void ssi_subseq_fetch(FILE *ofp, ESL_SQFILE *sqfp, char *key, int64_t start, int64_t end, ESL_SQ **ret_sq);
 static void convert_to_subseq(ESL_SQ *sq, int64_t start, int64_t end);
 
@@ -198,13 +199,38 @@ onefetch(FILE *ofp, ESL_SQFILE *sqfp, char *key, ESL_SQ **ret_sq)
         if      (status == eslEFORMAT) esl_fatal("Parse failed (sequence file %s):\n%s\n", sqfp->filename, esl_sqfile_GetErrorBuf(sqfp));
         else if (status != eslOK)      esl_fatal("Unexpected error %d reading sequence file %s", status, sqfp->filename);
 
-        if (strcmp(key, sq->name) == 0 || strcmp(key, sq->acc) == 0) break;
+        if (key_matches(key, sq)) break;
         esl_sq_Reuse(sq);
       }
       if (status == eslEOF) esl_fatal("Failed to find sequence %s in file %s\n", key, sqfp->filename);
     }
 
   *ret_sq = sq;
+}
+
+/* key_matches()
+ *
+ * Returns TRUE if <key> is <sq>'s name or accession; or if <sq>'s
+ * name is UniProt-style <db>|<acc>|<id> and <key> is its <acc> or
+ * <id>. This mirrors the secondary keys that `easel sindex -u` (the
+ * default for UniProt .dat files) indexes, so a sequential fetch
+ * without an SSI index finds the same seqs that an indexed fetch does.
+ */
+static int
+key_matches(const char *key, const ESL_SQ *sq)
+{
+  const char *id;   // points to the | before <id>
+  const char *acc;  // points to the | before <acc>
+
+  if (strcmp(key, sq->name) == 0 || strcmp(key, sq->acc) == 0) return TRUE;
+
+  if ((id = strrchr(sq->name, '|')) == NULL || id == sq->name) return FALSE;
+  for (acc = id-1; acc > sq->name && *acc != '|'; acc--) ;
+  if (acc <= sq->name) return FALSE;     // need a nonempty <db> before <acc>
+
+  if (id[1] != '\0' && strcmp(key, id+1) == 0) return TRUE;
+  if (id > acc+1 && strlen(key) == (size_t) (id-acc-1) && strncmp(key, acc+1, id-acc-1) == 0) return TRUE;
+  return FALSE;
 }
 
 static void

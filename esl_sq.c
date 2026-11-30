@@ -295,6 +295,7 @@ esl_sq_Copy(const ESL_SQ *src, ESL_SQ *dst)
   if ((status = esl_sq_SetAccession(dst, src->acc))    != eslOK) goto ERROR;
   if ((status = esl_sq_SetDesc     (dst, src->desc))   != eslOK) goto ERROR;
   if ((status = esl_sq_GrowTo      (dst, src->n))      != eslOK) goto ERROR;
+  dst->tax_id = src->tax_id;
 
   if (src->seq != NULL && dst->seq != NULL) /* text to text */
     {
@@ -378,6 +379,7 @@ esl_sq_Compare(ESL_SQ *sq1, ESL_SQ *sq2)
   if (strcmp(sq1->acc,    sq2->acc)    != 0) return eslFAIL;
   if (strcmp(sq1->desc,   sq2->desc)   != 0) return eslFAIL;
   if (strcmp(sq1->source, sq2->source) != 0) return eslFAIL;
+  if (sq1->tax_id != sq2->tax_id)            return eslFAIL;
   if (sq1->n != sq2->n)                      return eslFAIL;
   
   /* Optional ss annotation must be present for both or neither, whether digital or text mode */
