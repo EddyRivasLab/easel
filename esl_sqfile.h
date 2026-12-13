@@ -76,7 +76,7 @@
 /* eslSQFILE_READBUFSIZE is the fixed size of a block to bring in at one time,
  * in character-based (fread()) parsers (like the FASTA parser).
  */
-#define eslSQFILE_READBUFSIZE  4096
+#define eslSQFILE_READBUFSIZE  65536
 
 /* eslSQFILE_BLOCK_MAXRES is the total # of residues in a block of protein seqs
  * or a window of DNA (with long_target on), specifically in _ReadBlock().

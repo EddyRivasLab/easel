@@ -59,10 +59,10 @@ static int  sqfile_from_buffer (ESL_BUFFER *bf,   ESL_SQFILE *sqfp);
 static int  loadmem  (ESL_SQFILE *sqfp);
 static int  loadbuf  (ESL_SQFILE *sqfp);
 static int  nextchar (ESL_SQFILE *sqfp, char *ret_c);
-static int  seebuf   (ESL_SQFILE *sqfp, int64_t maxn, int64_t *opt_nres, int64_t *opt_endpos);
-static void addbuf   (ESL_SQFILE *sqfp, ESL_SQ *sq, int64_t nres);
-static void skipbuf  (ESL_SQFILE *sqfp, int64_t nskip);
+static int  seebuf   (ESL_SQFILE *sqfp, ESL_SQ *sq, int64_t maxn, int64_t *opt_nres);
+static int  read_seq (ESL_SQFILE *sqfp, ESL_SQ *sq);
 static int  read_nres(ESL_SQFILE *sqfp, ESL_SQ *sq, int64_t nskip, int64_t nres, int64_t *opt_actual_nres);
+static int  check_sq_mode(const ESL_SQFILE *sqfp, const ESL_SQ *sq);
 static int  skip_whitespace(ESL_SQFILE *sqfp);
 static int  convert_sq_to_msa(ESL_SQ *sq, ESL_MSA **ret_msa);
 static int  parse_taxid(const char *s, const char *prefix, int32_t *ret_taxid);
@@ -972,6 +972,7 @@ sqfile_from_buffer(ESL_BUFFER *bf, ESL_SQFILE *sqfp)
  *            On any error, <*ret_type> is <eslUNKNOWN>.
  *
  * Throws:    <eslEMEM> on allocation error;
+ *            <eslEINVAL> if <sqfp> is already in digital mode;
  *            <eslEINCONCEIVABLE> on unimaginable internal errors.
  */
 int
@@ -1034,81 +1035,56 @@ esl_sqfile_GuessAlphabet(ESL_SQFILE *sqfp, int *ret_type)
  *            including the line number on which it was found.
  *
  * Throws:    <eslEMEM> on allocation failure;
+ *            <eslEINVAL> if <sq> and <sqfp> differ in text/digital mode or alphabet type;
  *            <eslEINCONCEIVABLE> on internal error.
  */
 int
 esl_sqfile_Read(ESL_SQFILE *sqfp, ESL_SQ *sq)
 {
-  int64_t epos;
-  int64_t n;
-  int     status;
+  int status;
 
+  if ((status = check_sq_mode(sqfp, sq)) != eslOK) return status;
+
+  /* Side case: MSA file that we're getting unaligned sequences from
+   */
   if (esl_sqfile_IsAlignment(sqfp->format))
-  {
-    ESL_SQ *tmpsq = NULL;
-    if (sqfp->msa == NULL || sqfp->idx >= sqfp->msa->nseq)
-      { // do we need to load a new alignment?
-        esl_msa_Destroy(sqfp->msa);
-        status = esl_msafile_Read(sqfp->afp, &(sqfp->msa));
-        if (status == eslEFORMAT)
-          { // oops, a parse error; upload the error info from afp to sqfp 
-            sqfp->linenumber = sqfp->afp->linenumber;
-            strcpy(sqfp->errbuf, sqfp->afp->errmsg); // errbufs must be same size 
-            return eslEFORMAT;
-          }
-        if (status != eslOK) return status;
-        sqfp->idx = 0;
-      }
+    {
+      ESL_SQ *tmpsq = NULL;
+      if (sqfp->msa == NULL || sqfp->idx >= sqfp->msa->nseq)
+        { // do we need to load a new alignment?
+          esl_msa_Destroy(sqfp->msa);
+          status = esl_msafile_Read(sqfp->afp, &(sqfp->msa));
+          if (status == eslEFORMAT)
+            { // oops, a parse error; upload the error info from afp to sqfp 
+              sqfp->linenumber = sqfp->afp->linenumber;
+              strcpy(sqfp->errbuf, sqfp->afp->errmsg); // errbufs must be same size 
+              return eslEFORMAT;
+            }
+          if (status != eslOK) return status;
+          sqfp->idx = 0;
+        }
       
-    /* grab next seq from alignment */
-    /* this is inefficient; it goes via a temporarily allocated copy of the sequence */
-    if ((status = esl_sq_FetchFromMSA(sqfp->msa, sqfp->idx, &tmpsq)) != eslOK) return status;
-    esl_sq_GrowTo(sq, tmpsq->n);
-    esl_sq_Copy(tmpsq, sq);
-    esl_sq_Destroy(tmpsq);
-    sqfp->idx++;
+      /* grab next seq from alignment */
+      /* this is inefficient; it goes via a temporarily allocated copy of the sequence */
+      if ((status = esl_sq_FetchFromMSA(sqfp->msa, sqfp->idx, &tmpsq)) != eslOK) return status;
+      esl_sq_GrowTo(sq, tmpsq->n);
+      esl_sq_Copy(tmpsq, sq);
+      esl_sq_Destroy(tmpsq);
+      sqfp->idx++;
 
-    sq->start = 1;
-    sq->end   = sq->n;
-    sq->C     = 0;
-    sq->W     = sq->n;
-    sq->L     = sq->n;
-    return eslOK;
-  }
+      sq->start = 1;
+      sq->end   = sq->n;
+      sq->C     = 0;
+      sq->W     = sq->n;
+      sq->L     = sq->n;
+      return eslOK;
+    }
 
-  /* Main case: read next seq from sqfp's stream */
+  /* Main case: read next seq from sqfp's stream
+   */
   if (sqfp->nc == 0) return eslEOF;
   if ((status = sqfp->parse_header(sqfp, sq)) != eslOK) return status; // EMEM, EOF, EFORMAT 
-
-  do {
-    if ((status = seebuf(sqfp, -1, &n, &epos)) == eslEFORMAT) return status;
-    if (esl_sq_GrowTo(sq, sq->n + n) != eslOK) return eslEMEM;
-    addbuf(sqfp, sq, n);
-    sqfp->L   += n;
-    sq->eoff   = sqfp->boff + epos - 1;
-    if (status == eslEOD)     break;
-  } while ((status = loadbuf(sqfp)) == eslOK);
-    
-  if (status == eslEOF)
-    {
-      if (! sqfp->eof_is_ok) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Unexpected EOF; file truncated?"); 
-      if ((status = sqfp->parse_end(sqfp, sq)) != eslOK) return status;
-    }
-  else if (status == eslEOD)
-    {
-      sqfp->bpos = epos;
-      if ((status = sqfp->parse_end(sqfp, sq)) != eslOK) return status;
-    }
-  else if (status != eslOK) return status;
-
-  if (sq->dsq != NULL) sq->dsq[sq->n+1] = eslDSQ_SENTINEL;
-  else                 sq->seq[sq->n] = '\0';
-  sq->start = 1;
-  sq->end   = sq->n;
-  sq->C     = 0;
-  sq->W     = sq->n;
-  sq->L     = sq->n;
-  return eslOK;
+  return read_seq(sqfp, sq);                                           // EMEM, EFORMAT
 }
 
 
@@ -1128,13 +1104,15 @@ esl_sqfile_Read(ESL_SQFILE *sqfp, ESL_SQ *sq)
  * Returns:   <eslOK> on success.
  *
  * Throws:    <eslEMEM> on allocation error.
+ *            <eslEINVAL> if <sq> and <sqfp> differ in text/digital mode or alphabet type.
  */
 int
 esl_sqfile_ReadInfo(ESL_SQFILE *sqfp, ESL_SQ *sq)
 {
-  int64_t epos;
   int64_t n;
   int     status;
+
+  if ((status = check_sq_mode(sqfp, sq)) != eslOK) return status;
 
   if (esl_sqfile_IsAlignment(sqfp->format))
     {
@@ -1179,23 +1157,16 @@ esl_sqfile_ReadInfo(ESL_SQFILE *sqfp, ESL_SQ *sq)
 
   sqfp->L       = 0;
   do {
-    status = seebuf(sqfp, -1, &n, &epos);
+    status = seebuf(sqfp, NULL, -1, &n);
     sqfp->L += n;
-    sq->eoff = sqfp->boff + epos - 1;
+    sq->eoff = sqfp->boff + sqfp->bpos - 1;
     if (status == eslEFORMAT) return status;
     if (status == eslEOD)     break;
   } while ((status = loadbuf(sqfp)) == eslOK);
     
-  if      (status == eslEOF) 
-    {
-      if (! sqfp->eof_is_ok) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Unexpected EOF; file truncated?"); 
-    }
-  else if (status == eslEOD)
-    {
-      sqfp->bpos = epos;
-      if ((status = sqfp->parse_end(sqfp, sq)) != eslOK) return status;
-    }
-  else if (status != eslOK) return status;
+  if      (status == eslEOF) { if (! sqfp->eof_is_ok) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Unexpected EOF; file truncated?");  }
+  else if (status == eslEOD) { if ((status = sqfp->parse_end(sqfp, sq)) != eslOK) return status; }
+  else if (status != eslOK)  return status;
   sq->L = sqfp->L;
 
   /* Set coord system for an info-only ESL_SQ  */
@@ -1304,6 +1275,9 @@ esl_sqfile_ReadInfo(ESL_SQFILE *sqfp, ESL_SQ *sq)
  *            <eslECORRUPT> if something goes awry internally in the
  *            coordinate system.
  *            
+ *            <eslEINVAL> if <sq> and <sqfp> differ in text/digital
+ *            mode or alphabet type.
+ *
  *            <eslEMEM> on allocation error.
  */
 int
@@ -1315,6 +1289,8 @@ esl_sqfile_ReadWindow(ESL_SQFILE *sqfp, int C, int W, ESL_SQ *sq)
   int64_t line;
   off_t   offset;
   int     status;
+
+  if ((status = check_sq_mode(sqfp, sq)) != eslOK) return status;
 
   if (esl_sqfile_IsAlignment(sqfp->format))
     {
@@ -1643,6 +1619,8 @@ esl_sqfile_ReadWindow(ESL_SQFILE *sqfp, int C, int W, ESL_SQ *sq)
  *            including the line number on which it was found.
  *
  * Throws:    <eslEMEM> on allocation failure;
+ *            <eslEINVAL> if <sqBlock> seqs and <sqfp> differ in
+ *                 text/digital mode or alphabet type;
  *            <eslEINCONCEIVABLE> on internal error.
  */
 int
@@ -1800,6 +1778,8 @@ esl_sqfile_ReadBlock(ESL_SQFILE *sqfp, ESL_SQ_BLOCK *sqBlock, int max_residues, 
  *
  * Purpose:   Parse the buffer <buf> for one unaligned sequence <s> of type
  *            <format>.  The buffer must contain the entire sequence.
+ *            The sequence is parsed in text or digital mode, matching
+ *            the mode of <sq>.
  *
  * Returns:   <eslOK> on success.
  *            <eslEOF> if <buf> is empty.
@@ -1811,10 +1791,9 @@ esl_sqfile_ReadBlock(ESL_SQFILE *sqfp, ESL_SQ_BLOCK *sqBlock, int max_residues, 
 int
 esl_sqfile_Parse(char *buf, int size, ESL_SQ *sq, int format)
 {
-  ESL_SQFILE sqfp;
-  int64_t    epos;
-  int64_t    n;
-  int        status;
+  ESL_SQFILE     sqfp;
+  const ESL_DSQ *abc_inmap = (sq->dsq ? sq->abc->inmap : NULL);
+  int            status;
 
   /* fill in a dummy esl_sqfile structure used to parse buf */
   sqfile_init(&sqfp);
@@ -1822,30 +1801,34 @@ esl_sqfile_Parse(char *buf, int size, ESL_SQ *sq, int format)
   sqfp.mn           = size;
   sqfp.mode         = eslSQFILE_MEM;
   sqfp.is_seekable  = FALSE;           // would be easy to seek, but we don't need to support it
+  if (sq->dsq) {                       // parse in the same text/digital mode as <sq>
+    sqfp.do_digital = TRUE;
+    sqfp.abc        = sq->abc;
+  }
   if ((status = esl_strdup("[]", -1, &(sqfp.filename))) != eslOK) goto ERROR;  // filename has to be something non-NULL for callers writing diagnostics
 
   /* Configure the <sqfp>'s parser and inmaps for this format. */
   switch (format) {
   case eslSQFILE_EMBL:     
     config_embl(&sqfp);    
-    inmap_embl(&sqfp, NULL);
+    inmap_embl(&sqfp, abc_inmap);
     break;
   case eslSQFILE_UNIPROT:
     config_uniprot(&sqfp);
-    inmap_embl(&sqfp, NULL);  // UniProtKB formats share inmap_embl()
+    inmap_embl(&sqfp, abc_inmap);  // UniProtKB formats share inmap_embl()
     break;
   case eslSQFILE_GENBANK:  
   case eslSQFILE_DDBJ:     
     config_genbank(&sqfp); 
-    inmap_genbank(&sqfp, NULL);
+    inmap_genbank(&sqfp, abc_inmap);
     break;
   case eslSQFILE_FASTA:    
     config_fasta(&sqfp);   
-    inmap_fasta(&sqfp, NULL);
+    inmap_fasta(&sqfp, abc_inmap);
     break;
   case eslSQFILE_DAEMON:    
     config_daemon(&sqfp);   
-    inmap_daemon(&sqfp, NULL);
+    inmap_daemon(&sqfp, abc_inmap);
     break;
   default:
     ESL_XEXCEPTION(eslEINVAL, "can't parse that format");
@@ -1859,35 +1842,7 @@ esl_sqfile_Parse(char *buf, int size, ESL_SQ *sq, int format)
 
   /* Main case: read next seq from sqfp's stream */
   if ((status = sqfp.parse_header(&sqfp, sq)) != eslOK) goto ERROR; /* EOF, EFORMAT */
-
-  do {
-    if ((status = seebuf(&sqfp, -1, &n, &epos)) == eslEFORMAT)      goto ERROR;     // EOD is ok! Don't overwrite <status> now, until we reach the status==eslEOD check below. 
-    if ( esl_sq_GrowTo(sq, sq->n + n) != eslOK) { status = eslEMEM; goto ERROR; }   // (though overwriting <status> as we fail is ok)
-    addbuf(&sqfp, sq, n);
-    sqfp.L   += n;
-    sq->eoff   = sqfp.boff + epos - 1;
-    if (status == eslEOD)     break;
-  } while ((status = loadbuf(&sqfp)) == eslOK);
-    
-  if      (status == eslEOF)
-    {
-      if (! sqfp.eof_is_ok) ESL_XFAIL(eslEFORMAT, sqfp.errbuf, "Unexpected EOF; file truncated?"); 
-      if ((status = sqfp.parse_end(&sqfp, sq)) != eslOK) goto ERROR;
-    }
-  else if (status == eslEOD)
-    {
-      sqfp.bpos = epos;
-      if ((status = sqfp.parse_end(&sqfp, sq)) != eslOK) goto ERROR;
-    }
-  else if (status != eslOK) goto ERROR;
-
-  if (sq->dsq != NULL) sq->dsq[sq->n+1] = eslDSQ_SENTINEL;
-  else                 sq->seq[sq->n] = '\0';
-  sq->start = 1;
-  sq->end   = sq->n;
-  sq->C     = 0;
-  sq->W     = sq->n;
-  sq->L     = sq->n;
+  if ((status = read_seq(&sqfp, sq))          != eslOK) goto ERROR; /* EMEM, EFORMAT */
 
   if (sqfp.balloc > 0) free(sqfp.buf);
   free(sqfp.filename);
@@ -2603,6 +2558,7 @@ esl_sqfile_FetchInfo(ESL_SQFILE *sqfp, const char *key, ESL_SQ *sq)
  *            within the <source> sequence.
  *
  * Throws:    <eslEMEM> on allocation errors.
+ *            <eslEINVAL> if <sq> and <sqfp> differ in text/digital mode or alphabet type.
  */
 int
 esl_sqfile_FetchSubseq(ESL_SQFILE *sqfp, const char *source, int64_t start, int64_t end, ESL_SQ *sq)
@@ -2616,6 +2572,7 @@ esl_sqfile_FetchSubseq(ESL_SQFILE *sqfp, const char *source, int64_t start, int6
   int64_t  n;
   int      status;
 
+  if ((status = check_sq_mode(sqfp, sq)) != eslOK) return status;
   if (sqfp->ssi == NULL) ESL_FAIL(eslEINVAL, sqfp->errbuf, "No SSI index for %s; can't fetch subsequences", sqfp->filename);
 
   /* Find sequence info in the index */
@@ -3155,38 +3112,36 @@ nextchar(ESL_SQFILE *sqfp, char *ret_c)
 
 /* seebuf()
  * 
- * Examine and validate the current buffer <sqfp->buf> from its
- * current position <sqfp->bpos> until either the buffer ends (we run
- * out of characters) or the sequence data ends (we see whatever
- * character indicates EOD in this format) or we've seen <maxn>
- * residues. If <maxn> is passed as -1, parse the entire buffer,
- * without a residue limit.
- * 
+ * Parse and validate the current buffer <sqfp->buf> from its current
+ * position <sqfp->bpos> until either the buffer ends (we run out of
+ * characters) or the sequence data ends (we see whatever character
+ * indicates EOD in this format) or we've seen <maxn> residues. If
+ * <maxn> is passed as -1, parse the entire buffer, without a residue
+ * limit.
+ *
+ * If <sq> is non-NULL, append the residues to <sq>; <maxn> must not
+ * be -1, and the caller must have allocated room in <sq> for <maxn>
+ * more residues. <sq->seq|dsq> isn't terminated here. If <sq> is
+ * NULL, residues are only counted. <sqfp->inmap> maps input chars to
+ * the residue codes we store, in either text or digital mode.
+ *
  * There are three possible outcomes:
  *   <eslOK>:      The buffer is all residues that belong to the current
  *                 seq we're parsing (or chars we can ignore), at least
  *                 up to the <maxn> residue limit (if present).
+ *                 <sqfp->bpos> is just past the last char we parsed:
+ *                 <sqfp->nc> if we reached the end of the buffer.
  *   <eslEOD>:     Part of the buffer may be residues, but the current sequence
  *                 ends in this buffer (before <maxn> was reached).
+ *                 <sqfp->bpos> is on the EOD signal (the next '>', in
+ *                 FASTA files), so the next read will pick up there.
  *   <eslEFORMAT>: Somewhere before we reached the end of the buffer or
  *                 the sequence record, we saw an illegal character.
- * 
- * On <eslOK>:
- *    *opt_nres    is the number of residues in the buffer (up to <maxn>)
- *    *opt_endpos  is sqfp->nc (off the end of the buffer by one)
- *    The caller will want to deal with the buffer, then load the next one.
- *    
- * On <eslEOD>: same as OK, except:
- *    *opt_endpos  is where sqfp->bpos *would* be at when we saw the EOD
- *                 signal (the next '>', in FASTA files) had we been parsing residues
- *    Therefore on EOD, the caller will want to deal with the <*opt_nres>
- *    residues in this buffer, then reposition the buffer by
- *    <sqfp->bpos = *opt_epos> (without reloading the buffer), so
- *    the next read will pick up there.
- *    
- * On <eslEFORMAT>:
- *    sqfp->errbuf  contains informative message about the format error.
- *    
+ *                 <sqfp->errbuf> contains informative message about the
+ *                 format error.
+ *
+ * On <eslOK> and <eslEOD>, <*opt_nres> is the number of residues we saw.
+ *
  * seebuf() also handles linenumber and SSI bookkeeping in
  * <sqfp>. Every newline character seen increments <linenumber> (thus,
  * on EFORMAT return, linenumber is set to the line on which the bad
@@ -3195,31 +3150,72 @@ nextchar(ESL_SQFILE *sqfp, char *ret_c)
  * <bpl>,<rpl> are tracking whether there's a constant number of
  * bytes/residues per line; these are either -1 for "not set yet", 0
  * for "no, not constant", or a number > 0. Because of this bookkeeping, it's important
- * to make sure that <seebuf()> never counts the same byte twice (hence
- * the need for the <maxn> limit, which ReadWindow() uses.)
+ * to make sure that <seebuf()> never counts the same byte twice. It
+ * advances <sqfp->bpos> past each byte it counts.
  */
 static int
-seebuf(ESL_SQFILE *sqfp, int64_t maxn, int64_t *opt_nres, int64_t *opt_endpos)
+seebuf(ESL_SQFILE *sqfp, ESL_SQ *sq, int64_t maxn, int64_t *opt_nres)
 {
-  int     bpos;
-  int64_t nres  = 0;
-  int64_t nres2 = 0;/* an optimization for determining lastrpl from nres, without incrementing lastrpl on every char */
-  int     sym;
-  ESL_DSQ x;
-  int     lasteol;
-  int     status  = eslOK;
+  const ESL_DSQ *inmap   = sqfp->inmap;
+  const char    *buf     = sqfp->buf; // local copies help the compiler optimize the residue loops
+  ESL_DSQ       *dst     = NULL;      // if <sq>, where its new residues go. Text chars are 0..127 too, so one copy loop does both modes.
+  ESL_DSQ       *d       = NULL;
+  int64_t        bpos;
+  int64_t        runstart;
+  int64_t        runend;
+  int64_t        nres    = 0;
+  int64_t        nres2   = 0;         // an optimization for determining lastrpl from nres, without incrementing lastrpl on every char
+  int64_t        lasteol;
+  int            sym;
+  ESL_DSQ        x;
+  int            status  = eslOK;
+
+  ESL_DASSERT1(( sq == NULL || maxn >= 0 ));
+  if (sq != NULL) dst = (sq->dsq != NULL ? sq->dsq + sq->n + 1 : (ESL_DSQ *) sq->seq + sq->n);
 
   lasteol = sqfp->bpos - 1;
   if (maxn == -1) maxn = sqfp->nc; /* makes for a more efficient test. nc is a guaranteed upper bound on nres */
 
   for (bpos = sqfp->bpos; nres < maxn && bpos < sqfp->nc; bpos++)
     {
-      sym = sqfp->buf[bpos];
-      //printf ("nres: %d, bpos: %d  (%d)\n", nres, bpos, sym);
-      if (!isascii(sym)) ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "non-ASCII character %c in sequence", sym); 
-      x   = sqfp->inmap[sym];
+      sym = (unsigned char) buf[bpos];
+      if (sym > 127) ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "non-ASCII character %c in sequence", sym);
+      x   = inmap[sym];
 
-      if      (x <= 127) nres++;
+      if (x <= 127)
+        { /* A run of residues, the common case. Count (and maybe copy)
+           * them in a tight loop, leaving <bpos> on the last one. The
+           * run stops before <runend>: the buffer end, or <maxn>
+           * residues. (sym | x) > 127 is one test for a non-ASCII
+           * byte or a non-residue; the outer loop deals with it.
+           */
+          runstart = bpos;
+          runend   = ESL_MIN(sqfp->nc, bpos + (maxn - nres));
+          if (dst)
+            {
+              d  = dst + nres;
+              *d = x;
+              while (bpos+1 < runend)
+                {
+                  sym = (unsigned char) buf[bpos+1];
+                  x   = inmap[sym & 127];
+                  if ((sym | x) > 127) break;
+                  *(++d) = x;
+                  bpos++;
+                }
+              nres = d - dst + 1;
+            }
+          else
+            {
+              while (bpos+1 < runend)
+                {
+                  sym = (unsigned char) buf[bpos+1];
+                  if ((sym | inmap[sym & 127]) > 127) break;
+                  bpos++;
+                }
+              nres += bpos - runstart + 1;
+            }
+        }
       else if (x == eslDSQ_EOL)
         {
           if (sqfp->curbpl != -1) sqfp->curbpl += bpos - lasteol;
@@ -3278,77 +3274,14 @@ seebuf(ESL_SQFILE *sqfp, int64_t maxn, int64_t *opt_nres, int64_t *opt_endpos)
   if (sqfp->bpl > 0 && sqfp->maxbpl > sqfp->bpl) sqfp->bpl = 0;
   if (sqfp->bpl > 0 && sqfp->bpl == sqfp->rpl+1 && sqfp->maxgap > 1) sqfp->bpl = 0;
 
-  if (opt_nres   != NULL) *opt_nres   = nres;
-  if (opt_endpos != NULL) *opt_endpos = bpos;
+  if (sq != NULL) sq->n += nres;
+  sqfp->bpos = bpos;
+  if (opt_nres != NULL) *opt_nres = nres;
   return status;
 }
 
-/* addbuf() 
- * Add <nres> residues from the current buffer <sqfp->buf> to <sq>.
- * This is designed to work when we're constructing a complete
- * sequence (add the whole buffer); when we're adding a suffix
- * of the buffer (<sqfp->bpos> is skipped ahead already);
- * or when we're adding a prefix of the buffer (terminating a subseq
- * or window load).
- * 
- * The caller must know that there are at least <nres> residues in
- * this buffer, and that all the characters are valid in the
- * format and alphabet, via a previous call to <seebuf()>. 
- * 
- * The caller also must have already allocated <sq> to hold at least
- * <nres> more residues.
- * 
- * On input:
- *   sqfp->buf[]  contains an fread() buffer
- *   sqfp->bpos   is set to where we're going to start parsing residues
- *   sqfp->nc     is the length of <buf>
- *   
- * On return:
- *   sqfp->buf[]  still contains the same buffer (no new freads here)
- *   sqfp->bpos   is set after the last residue we parsed 
- *   sq->seq/dsq  now holds <nres> new residues
- *   sq->n        is incremented by <nres>
- */
-static void
-addbuf(ESL_SQFILE *sqfp, ESL_SQ *sq, int64_t nres)
-{
-  ESL_DSQ x;
-
-  if (sq->dsq != NULL) 
-    {
-      while (nres) {
-        x  = sq->abc->inmap[(int) sqfp->buf[sqfp->bpos++]];
-        if (x <= 127) { nres--; sq->dsq[++sq->n] = x; }
-      } /* we skipped IGNORED, EOL. EOD, ILLEGAL don't occur; seebuf() already checked  */
-    } 
-  else
-    {
-      while (nres) {
-        x   = sqfp->inmap[(int) sqfp->buf[sqfp->bpos++]];
-        if (x <= 127) { nres--; sq->seq[sq->n++] = x; }
-      }
-    }
-}
-
-/* skipbuf() 
- * Like addbuf(), but we skip <nskip> residues instead of
- * reading them.
- */
-static void
-skipbuf(ESL_SQFILE *sqfp, int64_t nskip)
-{
-  ESL_DSQ x;
-
-  while (nskip) {
-    x  = sqfp->inmap[(int) sqfp->buf[sqfp->bpos++]];
-    if (x <= 127) nskip--;/* skip IGNORED, EOL. */
-  }
-}
-
-
 /* skip_whitespace()
- * Like skipbuf(), but instead of skipping a fixed number of
- * residues, skip forward until one of three conditions is met:
+ * Skip forward until one of three conditions is met:
  *
  * (1) end of the sequence record (a character indicating
  *     the beginning of a new sequence); set sqfp->bpos
@@ -3392,6 +3325,57 @@ skip_whitespace(ESL_SQFILE *sqfp)
 
 
 
+/* read_seq()
+ *
+ * Read the sequence data of the current record into <sq>, after its
+ * header has been parsed, then parse the end of the record. Terminate
+ * <sq->seq|dsq> and set its coords. Used by esl_sqfile_Read() and
+ * esl_sqfile_Parse().
+ *
+ * <sq> grows by doubling as needed. <seebuf()> stops when <sq> is
+ * full, possibly in the middle of the buffer; we grow <sq> and continue.
+ *
+ * Returns <eslOK> on success.
+ * Returns <eslEFORMAT> on a parse error, with a message in <sqfp->errbuf>.
+ * Throws <eslEMEM> on allocation failure.
+ */
+static int
+read_seq(ESL_SQFILE *sqfp, ESL_SQ *sq)
+{
+  int64_t n;
+  int     status;
+
+  do {
+    /* salloc-2: digital mode has a sentinel at each end. (Text mode needs only -1.) */
+    if (sq->n >= sq->salloc-2 && (status = esl_sq_GrowTo(sq, 2 * sq->salloc)) != eslOK) return status;
+    if ((status = seebuf(sqfp, sq, sq->salloc-2 - sq->n, &n)) == eslEFORMAT) return status;
+    sqfp->L  += n;
+    sq->eoff  = sqfp->boff + sqfp->bpos - 1;
+    if (status == eslEOD) break;
+  } while (sqfp->bpos < sqfp->nc || (status = loadbuf(sqfp)) == eslOK);   // bpos < nc: <sq> filled up mid-buffer
+
+  if (status == eslEOF)
+    {
+      if (! sqfp->eof_is_ok) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Unexpected EOF; file truncated?");
+      if ((status = sqfp->parse_end(sqfp, sq)) != eslOK) return status;
+    }
+  else if (status == eslEOD)
+    {
+      if ((status = sqfp->parse_end(sqfp, sq)) != eslOK) return status;
+    }
+  else if (status != eslOK) return status;
+
+  if (sq->dsq != NULL) sq->dsq[sq->n+1] = eslDSQ_SENTINEL;
+  else                 sq->seq[sq->n] = '\0';
+  sq->start = 1;
+  sq->end   = sq->n;
+  sq->C     = 0;
+  sq->W     = sq->n;
+  sq->L     = sq->n;
+  return eslOK;
+}
+
+
 /* read_nres()
  * Read the next <nres> residues from <sqfp> after skipping <nskip> residues, then stop.
  * 
@@ -3427,56 +3411,57 @@ static int
 read_nres(ESL_SQFILE *sqfp, ESL_SQ *sq, int64_t nskip, int64_t nres, int64_t *opt_actual_nres)
 {
   int64_t n;
-  int64_t epos;
   int64_t actual_nres = 0;
   int     status      = eslOK;
-  
-  status = seebuf(sqfp, nskip+nres, &n, &epos);
-  while (status == eslOK && nskip - n > 0) {
-    nskip   -= n;
-    if ((status = loadbuf(sqfp)) == eslEOF) break;
-    status = seebuf(sqfp, nskip+nres, &n, &epos);
-  }
-  
-  if         (status == eslEOF) { 
-    if (! sqfp->eof_is_ok) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Premature EOF before end of seq record");
-    if (nskip > 0)         ESL_EXCEPTION(eslECORRUPT, "premature EOD while trying to skip residues"); 
-    n = 0;
-  } else if  (status == eslEOD) { 
-    if (n < nskip)         ESL_EXCEPTION(eslECORRUPT, "premature EOD while trying to skip residues"); 
-  } else if  (status != eslOK) 
-    return status;
 
-  skipbuf(sqfp, nskip); 
-  n -= nskip; 
-
-  while (status == eslOK && nres - n > 0) 
+  /* Skip <nskip> residues */
+  while (nskip > 0)
     {
-      addbuf(sqfp, sq, n);
-      actual_nres += n;
-      nres        -= n;
-      if ((status = loadbuf(sqfp)) == eslEOF) break;
-      status = seebuf(sqfp, nres, &n, &epos);
+      if (sqfp->bpos == sqfp->nc && (status = loadbuf(sqfp)) != eslOK) break;   // EOF, EMEM
+      if ((status = seebuf(sqfp, NULL, nskip, &n)) == eslEFORMAT) return status;
+      nskip -= n;
+      if (status == eslEOD) break;
+    }
+  if (nskip > 0)
+    {
+      if (status == eslEOF && ! sqfp->eof_is_ok) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Premature EOF before end of seq record");
+      if (status == eslEOF || status == eslEOD)  ESL_EXCEPTION(eslECORRUPT, "premature EOD while trying to skip residues");
+      return status;
     }
 
-  if (status == eslEOF) { 
-    if (! sqfp->eof_is_ok) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Premature EOF before end of seq record");
-    n = 0;
-  } else if  (status == eslEFORMAT) { return status; }
-
-  n = ESL_MIN(nres, n); 
-  addbuf(sqfp, sq, n);   /* bpos now at last residue + 1 if OK/EOD, 0 if EOF  */
-  actual_nres += n;
+  /* Read up to <nres> residues into <sq> */
+  while (actual_nres < nres)
+    {
+      if (sqfp->bpos == sqfp->nc && (status = loadbuf(sqfp)) != eslOK) break;   // EOF, EMEM
+      if ((status = seebuf(sqfp, sq, nres - actual_nres, &n)) == eslEFORMAT) return status;
+      actual_nres += n;
+      if (status == eslEOD) break;
+    }
+  if      (status == eslEOF) { if (! sqfp->eof_is_ok) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Premature EOF before end of seq record"); }
+  else if (status != eslOK && status != eslEOD) return status;
 
   if (sq->dsq != NULL) sq->dsq[sq->n+1] = eslDSQ_SENTINEL;
   else                 sq->seq[sq->n]   = '\0';
-  
-  if (status == eslEOD) { 
-    sqfp->bpos = epos; 
-  }
 
   if (opt_actual_nres != NULL) *opt_actual_nres = actual_nres;
   return (actual_nres == 0 ? eslEOD : eslOK);
+}
+
+
+/* check_sq_mode()
+ * An <sq> we read into must match the text/digital mode of <sqfp>,
+ * and in digital mode, its alphabet type.
+ *
+ * Returns <eslOK> if they match.
+ * Throws <eslEINVAL> if they don't.
+ */
+static int
+check_sq_mode(const ESL_SQFILE *sqfp, const ESL_SQ *sq)
+{
+  if (  sqfp->do_digital && sq->dsq == NULL) ESL_EXCEPTION(eslEINVAL, "can't read into a text mode sq from a digital mode sqfile");
+  if (! sqfp->do_digital && sq->dsq != NULL) ESL_EXCEPTION(eslEINVAL, "can't read into a digital sq from a text mode sqfile");
+  if (  sqfp->do_digital && sq->abc->type != sqfp->abc->type) ESL_EXCEPTION(eslEINVAL, "sq and sqfile have different alphabet types");
+  return eslOK;
 }
 
 /* convert_sq_to_msa()
@@ -3638,7 +3623,7 @@ inmap_fasta(ESL_SQFILE *sqfp, const ESL_DSQ *abc_inmap)
     for (x = 'A'; x <= 'Z'; x++) sqfp->inmap[x] = x;
     for (x = 'a'; x <= 'z'; x++) sqfp->inmap[x] = x;
   }
-  sqfp->inmap['*']  = '*';         /* accept * as a nonresidue/stop codon character */
+  sqfp->inmap['*']  = (abc_inmap ? abc_inmap['*'] : '*');  // accept * as a nonresidue/stop codon character
   sqfp->inmap[' ']  = eslDSQ_IGNORED;
   sqfp->inmap['\t'] = eslDSQ_IGNORED;
   sqfp->inmap['\r'] = eslDSQ_IGNORED;/* DOS eol compatibility */
@@ -3677,10 +3662,13 @@ inmap_fasta(ESL_SQFILE *sqfp, const ESL_DSQ *abc_inmap)
 static int
 header_fasta(ESL_SQFILE *sqfp, ESL_SQ *sq)
 {
-  char  c;
-  int   status = eslOK;
-  void *tmp;
-  int   pos;
+  char        c;
+  int         status = eslOK;
+  void       *tmp    = NULL;
+  const char *s      = NULL;
+  const char *p      = NULL;
+  int         pos;
+  int         n, nmax;
 
   /* make sure there are characters in the buffer */
   if (sqfp->nc == sqfp->bpos && (status = loadbuf(sqfp)) != eslOK) return status;
@@ -3705,13 +3693,20 @@ header_fasta(ESL_SQFILE *sqfp, ESL_SQ *sq)
   
   while (status == eslOK && (c == '\t' || c == ' ')) status = nextchar(sqfp, &c); /* skip space */
 
-  /* Store the name (space delimited) */
+  /* Store the name (space delimited). Copy runs of name chars from
+   * the buffer, with <n> chars (starting with <c>) at a time, up to the end
+   * of the buffer or of the allocation.
+   */
   pos = 0;
   while (status == eslOK && ! isspace(c))
     {
-      sq->name[pos++] = c;
+      nmax = ESL_MIN(sqfp->nc - sqfp->bpos, sq->nalloc-1 - pos);
+      for (n = 1; n < nmax && ! isspace((unsigned char) sqfp->buf[sqfp->bpos + n]); n++) ;
+      memcpy(sq->name + pos, sqfp->buf + sqfp->bpos, n);
+      pos        += n;
+      sqfp->bpos += n-1;
       if (pos == sq->nalloc-1) { ESL_RALLOC(sq->name, tmp, sq->nalloc*2); sq->nalloc*=2; }
-      status = nextchar(sqfp, &c); 
+      status = nextchar(sqfp, &c);
     }
   if (pos == 0) ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "no FASTA name found");
   sq->name[pos] = '\0';
@@ -3720,12 +3715,20 @@ header_fasta(ESL_SQFILE *sqfp, ESL_SQ *sq)
 
   /* Store the description (end-of-line delimited) */
   /* Patched to deal with NCBI NR desclines: delimit by ctrl-A (0x01) too. [SRE:H1/82] */
+  /* Like the name, copied in runs of <n> chars. */
   pos = 0;
   while (status == eslOK && c != '\n' && c != '\r' && c != 1)
     {
-      sq->desc[pos++] = c;
+      s = sqfp->buf + sqfp->bpos;
+      n = ESL_MIN(sqfp->nc - sqfp->bpos, sq->dalloc-1 - pos);
+      if ((p = memchr(s, '\n', n)) != NULL) n = p - s;
+      if ((p = memchr(s, '\r', n)) != NULL) n = p - s;
+      if ((p = memchr(s, 1,    n)) != NULL) n = p - s;
+      memcpy(sq->desc + pos, s, n);
+      pos        += n;
+      sqfp->bpos += n-1;
       if (pos == sq->dalloc-1) { ESL_RALLOC(sq->desc, tmp, sq->dalloc*2); sq->dalloc*= 2; }
-      status = nextchar(sqfp, &c); 
+      status = nextchar(sqfp, &c);
     }
   sq->desc[pos] = '\0';
 
@@ -3819,7 +3822,7 @@ inmap_embl(ESL_SQFILE *sqfp, const ESL_DSQ *abc_inmap)
   }
   for (x = '0'; x <= '9'; x++)
     sqfp->inmap[x] = eslDSQ_IGNORED;    /* EMBL DNA sequence format puts coordinates after each line */
-  sqfp->inmap['*']  = '*';              /* accept * as a nonresidue/stop codon character */
+  sqfp->inmap['*']  = (abc_inmap ? abc_inmap['*'] : '*');  // accept * as a nonresidue/stop codon character
   sqfp->inmap[' ']  = eslDSQ_IGNORED;
   sqfp->inmap['\t'] = eslDSQ_IGNORED;
   sqfp->inmap['\n'] = eslDSQ_IGNORED;
@@ -4363,7 +4366,7 @@ inmap_genbank(ESL_SQFILE *sqfp, const ESL_DSQ *abc_inmap)
   }
   for (x = '0'; x <= '9'; x++)
     sqfp->inmap[x] = eslDSQ_IGNORED;
-  sqfp->inmap['*']  = '*';         /* accept * as a nonresidue/stop codon character */
+  sqfp->inmap['*']  = (abc_inmap ? abc_inmap['*'] : '*');  // accept * as a nonresidue/stop codon character
   sqfp->inmap[' ']  = eslDSQ_IGNORED;
   sqfp->inmap['\t'] = eslDSQ_IGNORED;
   sqfp->inmap['\n'] = eslDSQ_IGNORED;
@@ -4503,7 +4506,7 @@ inmap_daemon(ESL_SQFILE *sqfp, const ESL_DSQ *abc_inmap)
     for (x = 'A'; x <= 'Z'; x++) sqfp->inmap[x] = x;
     for (x = 'a'; x <= 'z'; x++) sqfp->inmap[x] = x;
   }
-  sqfp->inmap['*']  = '*';         /* accept * as a nonresidue/stop codon character */
+  sqfp->inmap['*']  = (abc_inmap ? abc_inmap['*'] : '*');  // accept * as a nonresidue/stop codon character
   sqfp->inmap[' ']  = eslDSQ_IGNORED;
   sqfp->inmap['\t'] = eslDSQ_IGNORED;
   sqfp->inmap['\r'] = eslDSQ_IGNORED;/* DOS eol compatibility */
@@ -6447,6 +6450,236 @@ utest_uniprot(void)
   esl_sq_Destroy(sq);
 }
 
+
+/* sq_has_seq()
+ *
+ * Return TRUE if the sequence in <sq> (text or digital mode) is <s>,
+ * correctly terminated.
+ */
+static int
+sq_has_seq(const ESL_SQ *sq, const char *s)
+{
+  int64_t i;
+
+  if (sq->n != (int64_t) strlen(s)) return FALSE;
+  if (sq->dsq == NULL)              return (strcmp(sq->seq, s) == 0);
+  for (i = 0; i < sq->n; i++)
+    if (sq->abc->sym[sq->dsq[i+1]] != s[i]) return FALSE;
+  return (sq->dsq[sq->n+1] == eslDSQ_SENTINEL);
+}
+
+
+/* utest_inmap_options()
+ *
+ * esl_sqfile_Ignore() and esl_sqfile_AcceptAs() give the same
+ * sequences in text and digital mode, with esl_sqfile_Read() and
+ * esl_sqfile_ReadWindow(). A * reads as the alphabet's * in digital
+ * mode.
+ */
+static void
+utest_inmap_options(void)
+{
+  char          msg[256];
+  char          tmpfile[32];
+  char         *data      = ">seq1\nACDLKL*K\nAC1EFG\nWWW\n>seq2\nMMLM\n";
+  char         *expect[2] = { "ACDK*KACXEFGWWW", "MMM" };
+  char          wseq[64];             // residues collected from ReadWindow() windows
+  ESL_ALPHABET *abc       = esl_alphabet_Create(eslAMINO);
+  ESL_SQFILE   *sqfp      = NULL;
+  ESL_SQ       *sq        = NULL;
+  int           do_digital, do_window;
+  int           i, nw, status;
+  int64_t       j;
+
+  write_test_file(tmpfile, data, FALSE);
+  for (do_digital = 0; do_digital < 2; do_digital++)
+    for (do_window = 0; do_window < 2; do_window++)
+      {
+        snprintf(msg, 256, "sqfile inmap options unit test failed (%s, %s)", (do_digital ? "digital" : "text"), (do_window ? "ReadWindow()" : "Read()"));
+
+        if (do_digital) {
+          if (esl_sqfile_OpenDigital(abc, tmpfile, eslSQFILE_FASTA, NULL, &sqfp) != eslOK) esl_fatal(msg);
+          sq = esl_sq_CreateDigital(abc);
+        } else {
+          if (esl_sqfile_Open(tmpfile, eslSQFILE_FASTA, NULL, &sqfp) != eslOK) esl_fatal(msg);
+          sq = esl_sq_Create();
+        }
+        esl_sqfile_Ignore  (sqfp, "L");
+        esl_sqfile_AcceptAs(sqfp, "1", 'X');
+
+        if (! do_window)
+          {
+            for (i = 0; i < 2; i++)
+              {
+                if (esl_sqfile_Read(sqfp, sq) != eslOK) esl_fatal(msg);
+                if (! sq_has_seq(sq, expect[i]))         esl_fatal(msg);
+                esl_sq_Reuse(sq);
+              }
+            if (esl_sqfile_Read(sqfp, sq) != eslEOF) esl_fatal(msg);
+          }
+        else
+          {
+            i  = 0;
+            nw = 0;
+            while ((status = esl_sqfile_ReadWindow(sqfp, 0, 4, sq)) != eslEOF)
+              {
+                if (status == eslEOD)
+                  {
+                    wseq[nw] = '\0';
+                    if (i >= 2 || strcmp(wseq, expect[i]) != 0) esl_fatal(msg);
+                    i++;
+                    nw = 0;
+                    esl_sq_Reuse(sq);
+                    continue;
+                  }
+                if (status != eslOK || nw + sq->n >= 64) esl_fatal(msg);
+                for (j = 1; j <= sq->n; j++)
+                  wseq[nw++] = (do_digital ? abc->sym[sq->dsq[j]] : sq->seq[j-1]);
+              }
+            if (i != 2) esl_fatal(msg);
+          }
+
+        esl_sqfile_Close(sqfp);
+        esl_sq_Destroy(sq);
+      }
+  remove(tmpfile);
+  esl_alphabet_Destroy(abc);
+}
+
+
+/* utest_mode_mismatch()
+ *
+ * Reading into an <sq> whose text/digital mode or alphabet type
+ * differs from the <sqfp>'s throws <eslEINVAL>, for unaligned and
+ * alignment input. A digital <sq> with a different alphabet object of
+ * the same type is fine.
+ */
+static void
+utest_mode_mismatch(void)
+{
+  char          msg[256];
+  char          tmpfile[32];
+  char         *data[2]  = { ">seq1\nACDEFG\n",  "# STOCKHOLM 1.0\n\nseq1 ACDEFG\n//\n" };
+  int           fmt[2]   = { eslSQFILE_FASTA,    eslMSAFILE_STOCKHOLM };
+  ESL_ALPHABET *amino    = esl_alphabet_Create(eslAMINO);
+  ESL_ALPHABET *amino2   = esl_alphabet_Create(eslAMINO);   // same type, different object
+  ESL_ALPHABET *dna      = esl_alphabet_Create(eslDNA);
+  ESL_SQFILE   *sqfp     = NULL;
+  ESL_SQ       *bad[3]   = { NULL, NULL, NULL };
+  ESL_SQ       *sq       = NULL;
+  int           f, k;
+
+  esl_exception_SetHandler(&esl_nonfatal_handler);
+  for (f = 0; f < 2; f++)
+    {
+      snprintf(msg, 256, "sqfile mode mismatch unit test failed (%s)", esl_sqfile_DecodeFormat(fmt[f]));
+      write_test_file(tmpfile, data[f], FALSE);
+
+      /* bad[0] with a text mode sqfp; bad[1], bad[2] with a digital amino sqfp */
+      bad[0] = esl_sq_CreateDigital(amino);
+      bad[1] = esl_sq_Create();
+      bad[2] = esl_sq_CreateDigital(dna);
+      for (k = 0; k < 3; k++)
+        {
+          if (k == 0) { if (esl_sqfile_Open(tmpfile, fmt[f], NULL, &sqfp)               != eslOK) esl_fatal(msg); }
+          else        { if (esl_sqfile_OpenDigital(amino, tmpfile, fmt[f], NULL, &sqfp) != eslOK) esl_fatal(msg); }
+          if (esl_sqfile_Read      (sqfp, bad[k])        != eslEINVAL) esl_fatal(msg);
+          if (esl_sqfile_ReadInfo  (sqfp, bad[k])        != eslEINVAL) esl_fatal(msg);
+          if (esl_sqfile_ReadWindow(sqfp, 0, 10, bad[k]) != eslEINVAL) esl_fatal(msg);
+          esl_sqfile_Close(sqfp);
+          esl_sq_Destroy(bad[k]);
+        }
+
+      sq = esl_sq_CreateDigital(amino2);
+      if (esl_sqfile_OpenDigital(amino, tmpfile, fmt[f], NULL, &sqfp) != eslOK) esl_fatal(msg);
+      if (esl_sqfile_Read(sqfp, sq) != eslOK) esl_fatal(msg);
+      if (strcmp(sq->name, "seq1")  != 0)     esl_fatal(msg);
+      if (! sq_has_seq(sq, "ACDEFG"))         esl_fatal(msg);
+      esl_sqfile_Close(sqfp);
+      esl_sq_Destroy(sq);
+      remove(tmpfile);
+    }
+  esl_exception_ResetDefaultHandler();
+
+  esl_alphabet_Destroy(amino);
+  esl_alphabet_Destroy(amino2);
+  esl_alphabet_Destroy(dna);
+}
+
+
+/* utest_buffer_edges()
+ *
+ * A sequence record that ends within two bytes of the end of the
+ * first input block (eslSQFILE_READBUFSIZE), on one line or on 60
+ * residue lines, followed by a short one. Read in text and digital
+ * mode, with esl_sqfile_Read() and esl_sqfile_Parse(), into a new
+ * <sq> that has to grow to hold the long sequence.
+ */
+static void
+utest_buffer_edges(ESL_RANDOMNESS *r, ESL_ALPHABET *abc)
+{
+  char        msg[256];
+  char        tmpfile[32];
+  char       *seq   = NULL;       // the first record's residues
+  char       *data  = NULL;       // the first record, then a short second one
+  char       *p     = NULL;
+  ESL_SQFILE *sqfp  = NULL;
+  ESL_SQ     *sq    = NULL;
+  int         B     = eslSQFILE_READBUFSIZE;
+  int         w, L, nbytes, i;
+  int         do_digital;
+
+  if ((seq  = malloc(sizeof(char) * (B+1)))   == NULL) esl_fatal("malloc failed");
+  if ((data = malloc(sizeof(char) * (2*B+32))) == NULL) esl_fatal("malloc failed");
+
+  for (w = 0; w < 2; w++)                     // w=0: one sequence line; w=1: 60 residues per line
+    for (L = B-130; L < B; L++)
+      {
+        nbytes = 6 + L + (w ? (L+59)/60 : 1);   // ">seq1\n", residues, newline(s)
+        if (abs(nbytes - B) > 2) continue;
+
+        for (i = 0; i < L; i++) seq[i] = "ACGT"[esl_rnd_Roll(r, 4)];
+        seq[L] = '\0';
+        p = data + snprintf(data, 2*B+32, ">seq1\n");
+        for (i = 0; i < L; i += (w ? 60 : L))
+          p += snprintf(p, 2*B+32 - (p-data), "%.*s\n", (w ? 60 : L), seq+i);
+        if (p - data != nbytes) esl_fatal("utest_buffer_edges(): bad test file construction");
+        snprintf(p, 2*B+32 - (p-data), ">seq2\nACGT\n");
+        write_test_file(tmpfile, data, FALSE);
+
+        for (do_digital = 0; do_digital < 2; do_digital++)
+          {
+            snprintf(msg, 256, "sqfile buffer edges unit test failed (%s, L=%d, %d bytes)", (do_digital ? "digital" : "text"), L, nbytes);
+
+            sq = (do_digital ? esl_sq_CreateDigital(abc) : esl_sq_Create());
+            if (do_digital) { if (esl_sqfile_OpenDigital(abc, tmpfile, eslSQFILE_FASTA, NULL, &sqfp) != eslOK) esl_fatal(msg); }
+            else            { if (esl_sqfile_Open(tmpfile, eslSQFILE_FASTA, NULL, &sqfp)             != eslOK) esl_fatal(msg); }
+            if (esl_sqfile_Read(sqfp, sq)    != eslOK)  esl_fatal(msg);
+            if (strcmp(sq->name, "seq1")     != 0)      esl_fatal(msg);
+            if (! sq_has_seq(sq, seq))                  esl_fatal(msg);
+            if (sq->eoff != nbytes-1)                   esl_fatal(msg);
+            esl_sq_Reuse(sq);
+            if (esl_sqfile_Read(sqfp, sq)    != eslOK)  esl_fatal(msg);
+            if (strcmp(sq->name, "seq2")     != 0)      esl_fatal(msg);
+            if (! sq_has_seq(sq, "ACGT"))               esl_fatal(msg);
+            esl_sq_Reuse(sq);
+            if (esl_sqfile_Read(sqfp, sq)    != eslEOF) esl_fatal(msg);
+            esl_sqfile_Close(sqfp);
+            esl_sq_Destroy(sq);
+
+            sq = (do_digital ? esl_sq_CreateDigital(abc) : esl_sq_Create());
+            if (esl_sqfile_Parse(data, nbytes, sq, eslSQFILE_FASTA) != eslOK) esl_fatal(msg);
+            if (strcmp(sq->name, "seq1")                            != 0)     esl_fatal(msg);
+            if (! sq_has_seq(sq, seq))                                        esl_fatal(msg);
+            esl_sq_Destroy(sq);
+          }
+        remove(tmpfile);
+      }
+
+  free(seq);
+  free(data);
+}
+
 #endif /*eslSQFILE_TESTDRIVE*/
 /*------------------ end, unit tests ----------------------------*/
 
@@ -6546,6 +6779,9 @@ main(int argc, char **argv)
   utest_open_stream    (r, abc, sqarr, N);
   utest_open_stream_errors();
   utest_uniprot();
+  utest_inmap_options();
+  utest_mode_mismatch();
+  utest_buffer_edges(r, abc);
 
   for (i = 0; i < N; i++) esl_sq_Destroy(sqarr[i]);
   free(sqarr);

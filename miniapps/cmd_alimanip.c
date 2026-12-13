@@ -505,7 +505,7 @@ esl_cmd_alimanip(const char *topcmd, const ESL_SUBCMD *sub, int argc, char **arg
        ******************/
       if(esl_opt_GetString(go, "--trim") != NULL) { 
         if(nali > 1) { esl_fatal("--trim only works if the alignment file has a single alignment"); }
-        status = esl_sqfile_Open(esl_opt_GetString(go, "--trim"), eslSQFILE_UNKNOWN, NULL, &(trimfp));
+        status = esl_sqfile_OpenDigital(msa->abc, esl_opt_GetString(go, "--trim"), eslSQFILE_UNKNOWN, NULL, &(trimfp));
         if (status == eslENOTFOUND)    esl_fatal("File %s doesn't exist or is not readable\n", esl_opt_GetString(go, "--trim"));
         else if (status == eslEFORMAT) esl_fatal("Couldn't determine format of sequence file %s\n", esl_opt_GetString(go, "--trim"));
         else if (status == eslEINVAL)  esl_fatal("Can't autodetect stdin or .gz."); 
