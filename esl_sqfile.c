@@ -4030,6 +4030,9 @@ config_uniprot(ESL_SQFILE *sqfp)
  *   <acc>  primary accession: the first one on the first AC line
  *   <id>   entry name, from the ID line
  *
+ * If there's no AC line (which may happen on older UniProt files),
+ * the name is just <id>.
+ *
  * The description is <protein name>[ (Fragment[s])] OS=<species> OX=<taxid>[ GN=<gene>] PE=<n> SV=<n>:
  *   <protein name>  first top-level DE "RecName: Full=", or if none, the first
  *                   "SubName: Full=" (TrEMBL). Top-level means not indented,
@@ -4146,8 +4149,8 @@ header_uniprot(ESL_SQFILE *sqfp, ESL_SQ *sq)
       }
   } while (strncmp(sqfp->buf, "SQ   ", 5) != 0);
 
-  if (acc == NULL) ESL_SQFILE_XFAIL(eslEFORMAT, sqfp, "failed to find AC line");
-  if ((status = esl_sq_FormatName(sq, "%s|%s|%s", db, acc, id)) != eslOK) goto ERROR;
+  if (acc) { if (( status = esl_sq_FormatName(sq, "%s|%s|%s", db, acc, id)) != eslOK) goto ERROR; }
+  else     { if (( status = esl_sq_SetName(sq, id))                         != eslOK) goto ERROR; }                         
 
   if      (recname) { pname = recname; uniprot_tidy(pname, ';'); }
   else if (subname) { pname = subname; uniprot_tidy(pname, ';'); }
@@ -4181,20 +4184,23 @@ header_uniprot(ESL_SQFILE *sqfp, ESL_SQ *sq)
 /* idline_is_uniprot()
  *
  * Used by sqfile_guess_format() to distinguish UniProt from EMBL, on
- * the first line of an entry. Returns TRUE if <s> is a UniProt ID line,
- * which ends with the sequence length in AA; EMBL ID lines end in BP.
+ * the first line of an entry. <s> starts with "ID   ". Returns TRUE if
+ * <s> is a modern-format (2006+) UniProt ID line, with "Reviewed" or
+ * "Unreviewed" status. Old Swiss-Prot ID lines (pre-2006) are
+ * autodetected as EMBL. They can still be read with the UniProt parser by
+ * assertion.
  *   ID   SNRPA_DROME             Reviewed;         216 AA.          UniProt
- *   ID   SNRPA_DROME    STANDARD;      PRT;   216 AA.               UniProt, old format
+ *   ID   SNRPA_DROME    STANDARD;      PRT;   216 AA.               EMBL (old Swiss-Prot)
  *   ID   X06347; SV 1; linear; mRNA; STD; HUM; 1209 BP.             EMBL
  *   ID   HSSNRPA    standard; RNA; HUM; 1209 BP.                    EMBL, old format
  */
 static int
 idline_is_uniprot(const char *s)
 {
-  int64_t n = strlen(s);
-
-  while (n > 0 && isspace((int) s[n-1])) n--;
-  return (n >= 5 && strncmp(s+n-4, " AA.", 4) == 0 && isdigit((int) s[n-5])) ? TRUE : FALSE;
+  s += 5;                       // skip "ID   "
+  s += strcspn(s, " \t\r\n");   // skip entry name
+  s += strspn (s, " \t");
+  return (strncmp(s, "Reviewed;", 9) == 0 || strncmp(s, "Unreviewed;", 11) == 0) ? TRUE : FALSE;
 }
 
 /* uniprot_cat()
@@ -6241,14 +6247,11 @@ utest_open_stream_errors(void)
 
 /* utest_uniprot()
  *
- * Tests header_uniprot(): the <sq->name> and <sq->desc> it constructs
- * from UniProt .dat records must match UniProt's FASTA name/desc line.
- * Hand-built records exercise each of its parsing rules, including
- * old-format records that are missing fields. Also tests that format
- * autodetection distinguishes UniProt from EMBL by the ID line, and
- * that the UniProt parser rejects an EMBL file. Also tests that both
- * the UniProt and EMBL parsers set <sq->tax_id>: from OX lines in
- * UniProt files, or a taxon db_xref in an EMBL FT table.
+ * Tests that header_uniprot() constructs <sq->name> and <sq->desc>
+ * that match UniProt's FASTA name/desc line, that <sq->tax_id> gets
+ * parsed from OX lines or the EMBL FT table, and that format
+ * autodetection distinguishes UniProt from EMBL by the ID line (old
+ * Swiss-Prot format is autodetected as EMBL).
  */
 static void
 utest_uniprot(void)
@@ -6363,11 +6366,12 @@ utest_uniprot(void)
     "     acgtacgtac gtacgtacgt                                                    20\n"
     "//\n";
 
-  /* ID lines: UniProt (new, old) vs. EMBL (new, old) */
+  /* ID lines: UniProt (Reviewed, Unreviewed) vs. old Swiss-Prot and EMBL (new, old) */
   if (! idline_is_uniprot("ID   SNRPA_DROME             Reviewed;         216 AA.\n"))  esl_fatal(msg);
-  if (! idline_is_uniprot("ID   SNRPA_DROME    STANDARD;      PRT;   216 AA.\n"))       esl_fatal(msg);
-  if (  idline_is_uniprot("ID   X06347; SV 1; linear; mRNA; STD; HUM; 1209 BP.\n"))      esl_fatal(msg);
-  if (  idline_is_uniprot("ID   HSSNRPA    standard; RNA; HUM; 1209 BP.\n"))              esl_fatal(msg);
+  if (! idline_is_uniprot("ID   Q99993_CARPT            Unreviewed;        20 AA.\n"))  esl_fatal(msg);
+  if (  idline_is_uniprot("ID   SNRPA_DROME    STANDARD;      PRT;   216 AA.\n"))       esl_fatal(msg);
+  if (  idline_is_uniprot("ID   X06347; SV 1; linear; mRNA; STD; HUM; 1209 BP.\n"))     esl_fatal(msg);
+  if (  idline_is_uniprot("ID   HSSNRPA    standard; RNA; HUM; 1209 BP.\n"))            esl_fatal(msg);
 
   /* UniProt records, read with format autodetection */
   strcpy(tmpfile, "esltmpXXXXXX");
@@ -6375,15 +6379,15 @@ utest_uniprot(void)
   fputs(dat, fp);
   fclose(fp);
   if (esl_sqfile_Open(tmpfile, eslSQFILE_UNKNOWN, NULL, &sqfp) != eslOK) esl_fatal(msg);
-  if (sqfp->format != eslSQFILE_UNIPROT)                                  esl_fatal(msg);
+  if (sqfp->format != eslSQFILE_UNIPROT)                                 esl_fatal(msg);
   for (i = 0; i < 6; i++)
     {
-      if (esl_sqfile_Read(sqfp, sq)                    != eslOK) esl_fatal(msg);
-      if (strcmp(sq->name, expect[i][0])               != 0)     esl_fatal(msg);
-      if (strcmp(sq->desc, expect[i][1])               != 0)     esl_fatal(msg);
-      if (sq->tax_id                                   != expect_taxid[i]) esl_fatal(msg);
-      if (sq->acc[0]                                   != '\0')  esl_fatal(msg);
-      if (strcmp(sq->seq,  "ACDEFGHIKLMNPQRSTVWY")     != 0)     esl_fatal(msg);
+      if (esl_sqfile_Read(sqfp, sq)                != eslOK)           esl_fatal(msg);
+      if (strcmp(sq->name, expect[i][0])           != 0)               esl_fatal(msg);
+      if (strcmp(sq->desc, expect[i][1])           != 0)               esl_fatal(msg);
+      if (sq->tax_id                               != expect_taxid[i]) esl_fatal(msg);
+      if (sq->acc[0]                               != '\0')            esl_fatal(msg);
+      if (strcmp(sq->seq,  "ACDEFGHIKLMNPQRSTVWY") != 0)               esl_fatal(msg);
       esl_sq_Reuse(sq);
     }
   if (esl_sqfile_Read(sqfp, sq) != eslEOF) esl_fatal(msg);
@@ -6429,21 +6433,48 @@ utest_uniprot(void)
         }
     }
 
+  /* A record with no AC line is named by its entry name alone */
+  strcpy(buf,
+         "ID   TEST8_HUMAN             Reviewed;          20 AA.\n"
+         "DE   RecName: Full=Test protein 8;\n"
+         "SQ   SEQUENCE   20 AA;  2000 MW;  0000000000000000 CRC64;\n"
+         "     ACDEFGHIKL MNPQRSTVWY\n"
+         "//\n");
+  if (esl_sqfile_Parse(buf, strlen(buf), sq, eslSQFILE_UNIPROT) != eslOK) esl_fatal(msg);
+  if (strcmp(sq->name, "TEST8_HUMAN")      != 0)                          esl_fatal(msg);
+  if (strcmp(sq->desc, "Test protein 8")   != 0)                          esl_fatal(msg);
+  esl_sq_Reuse(sq);
+
   /* EMBL record: autodetected as EMBL, and the UniProt parser rejects it */
   strcpy(tmpfile, "esltmpXXXXXX");
   if (esl_tmpfile_named(tmpfile, &fp) != eslOK) esl_fatal(msg);
   fputs(embl, fp);
   fclose(fp);
   if (esl_sqfile_Open(tmpfile, eslSQFILE_UNKNOWN, NULL, &sqfp) != eslOK) esl_fatal(msg);
-  if (sqfp->format != eslSQFILE_EMBL)                                     esl_fatal(msg);
+  if (sqfp->format != eslSQFILE_EMBL)                                    esl_fatal(msg);
   if (esl_sqfile_Read(sqfp, sq)                                != eslOK) esl_fatal(msg);
   if (strcmp(sq->name, "X06347") != 0 || strcmp(sq->acc, "X06347") != 0) esl_fatal(msg);
-  if (sq->tax_id != 9606)                                                 esl_fatal(msg);
+  if (sq->tax_id != 9606)                                                esl_fatal(msg);
   esl_sqfile_Close(sqfp);
   esl_sq_Reuse(sq);
 
-  if (esl_sqfile_Open(tmpfile, eslSQFILE_UNIPROT, NULL, &sqfp) != eslOK)     esl_fatal(msg);
+  if (esl_sqfile_Open(tmpfile, eslSQFILE_UNIPROT, NULL, &sqfp) != eslOK)      esl_fatal(msg);
   if (esl_sqfile_Read(sqfp, sq)                                != eslEFORMAT) esl_fatal(msg);
+  esl_sqfile_Close(sqfp);
+  remove(tmpfile);
+
+  /* Old Swiss-Prot records (the last two in <dat>): autodetected as EMBL */
+  strcpy(tmpfile, "esltmpXXXXXX");
+  if (esl_tmpfile_named(tmpfile, &fp) != eslOK) esl_fatal(msg);
+  fputs(strstr(dat, "ID   SNRPA_DROME"), fp);
+  fclose(fp);
+  if (esl_sqfile_Open(tmpfile, eslSQFILE_UNKNOWN, NULL, &sqfp) != eslOK)        esl_fatal(msg);
+  if (sqfp->format != eslSQFILE_EMBL)                                           esl_fatal(msg);
+  if (esl_sqfile_Read(sqfp, sq)                                != eslOK)        esl_fatal(msg);
+  if (strcmp(sq->name, "SNRPA_DROME") != 0 || strcmp(sq->acc, "P43332") != 0)   esl_fatal(msg);
+  esl_sq_Reuse(sq);
+  if (esl_sqfile_Read(sqfp, sq)                                != eslOK)        esl_fatal(msg);
+  if (strcmp(sq->name, "TEST6_YEAST") != 0 || strcmp(sq->acc, "Q99996") != 0)   esl_fatal(msg);
   esl_sqfile_Close(sqfp);
   remove(tmpfile);
 
