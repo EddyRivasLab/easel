@@ -3620,6 +3620,7 @@ inmap_fasta(ESL_SQFILE *sqfp, const ESL_DSQ *abc_inmap)
     sqfp->inmap['-']  = eslDSQ_ILLEGAL;                      // don't let the abc_inmap map the gap char; this is an ungapped file format
     sqfp->inmap['.']  = eslDSQ_ILLEGAL;                      //   ... nor its synonyms . and _
     sqfp->inmap['_']  = eslDSQ_ILLEGAL;
+    sqfp->inmap['~']  = eslDSQ_ILLEGAL;                      // nor the missing data char
   } else {
     for (x =  0;  x < 128;  x++) sqfp->inmap[x] = eslDSQ_ILLEGAL;
     for (x = 'A'; x <= 'Z'; x++) sqfp->inmap[x] = x;
@@ -3819,6 +3820,7 @@ inmap_embl(ESL_SQFILE *sqfp, const ESL_DSQ *abc_inmap)
     sqfp->inmap['-']  = eslDSQ_ILLEGAL;                      // don't let the abc_inmap map the gap char; this is an ungapped file format
     sqfp->inmap['.']  = eslDSQ_ILLEGAL;                      //   ... nor its synonyms . and _
     sqfp->inmap['_']  = eslDSQ_ILLEGAL;
+    sqfp->inmap['~']  = eslDSQ_ILLEGAL;                      // nor the missing data char
   } else {
     for (x =  0;  x < 128;  x++) sqfp->inmap[x] = eslDSQ_ILLEGAL;
     for (x = 'A'; x <= 'Z'; x++) sqfp->inmap[x] = x;
@@ -4371,6 +4373,7 @@ inmap_genbank(ESL_SQFILE *sqfp, const ESL_DSQ *abc_inmap)
     sqfp->inmap['-']  = eslDSQ_ILLEGAL;                      // don't let the abc_inmap map the gap char; this is an ungapped file format
     sqfp->inmap['.']  = eslDSQ_ILLEGAL;                      //   ... nor its synonyms . and _
     sqfp->inmap['_']  = eslDSQ_ILLEGAL;
+    sqfp->inmap['~']  = eslDSQ_ILLEGAL;                      // nor the missing data char
   } else {
     for (x =  0;  x < 128;  x++) sqfp->inmap[x] = eslDSQ_ILLEGAL;
     for (x = 'A'; x <= 'Z'; x++) sqfp->inmap[x] = x;
@@ -4515,6 +4518,7 @@ inmap_daemon(ESL_SQFILE *sqfp, const ESL_DSQ *abc_inmap)
     sqfp->inmap['-']  = eslDSQ_ILLEGAL;                      // don't let the abc_inmap map the gap char; this is an ungapped file format
     sqfp->inmap['.']  = eslDSQ_ILLEGAL;                      //   ... nor its synonyms . and _
     sqfp->inmap['_']  = eslDSQ_ILLEGAL;
+    sqfp->inmap['~']  = eslDSQ_ILLEGAL;                      // nor the missing data char
   } else {
     for (x =  0;  x < 128;  x++) sqfp->inmap[x] = eslDSQ_ILLEGAL;
     for (x = 'A'; x <= 'Z'; x++) sqfp->inmap[x] = x;
@@ -6648,11 +6652,11 @@ utest_mode_mismatch(void)
 
 /* utest_gap_chars()
  *
- * Gap characters (- and its synonyms . and _) in an unaligned
- * sequence file are a parse error (eslEFORMAT) in text and digital
- * mode, with esl_sqfile_Read() and esl_sqfile_ReadWindow(). Without
- * the explicit check, a digital alphabet's inmap would read . and _
- * as gaps.
+ * Gap characters (- and its synonyms . and _) and the missing data
+ * character ~ in an unaligned sequence file are a parse error
+ * (eslEFORMAT) in text and digital mode, with esl_sqfile_Read() and
+ * esl_sqfile_ReadWindow(). Without the explicit check, a digital
+ * alphabet's inmap would read . and _ as gaps and ~ as missing data.
  */
 static void
 utest_gap_chars(void)
@@ -6660,7 +6664,7 @@ utest_gap_chars(void)
   char          msg[256];
   char          tmpfile[32];
   char          data[64];
-  char          gapchars[] = "-._";
+  char          gapchars[] = "-._~";
   int           types[3]   = { eslRNA, eslDNA, eslAMINO };
   ESL_ALPHABET *abc        = NULL;
   ESL_SQFILE   *sqfp       = NULL;
