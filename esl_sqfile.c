@@ -3618,6 +3618,8 @@ inmap_fasta(ESL_SQFILE *sqfp, const ESL_DSQ *abc_inmap)
   if (abc_inmap != NULL) {
     for (x = 0; x < 128; x++) sqfp->inmap[x] = abc_inmap[x];
     sqfp->inmap['-']  = eslDSQ_ILLEGAL;                      // don't let the abc_inmap map the gap char; this is an ungapped file format
+    sqfp->inmap['.']  = eslDSQ_ILLEGAL;                      //   ... nor its synonyms . and _
+    sqfp->inmap['_']  = eslDSQ_ILLEGAL;
   } else {
     for (x =  0;  x < 128;  x++) sqfp->inmap[x] = eslDSQ_ILLEGAL;
     for (x = 'A'; x <= 'Z'; x++) sqfp->inmap[x] = x;
@@ -3815,6 +3817,8 @@ inmap_embl(ESL_SQFILE *sqfp, const ESL_DSQ *abc_inmap)
   if (abc_inmap != NULL) {
     for (x = 0; x < 128; x++) sqfp->inmap[x] = abc_inmap[x];
     sqfp->inmap['-']  = eslDSQ_ILLEGAL;                      // don't let the abc_inmap map the gap char; this is an ungapped file format
+    sqfp->inmap['.']  = eslDSQ_ILLEGAL;                      //   ... nor its synonyms . and _
+    sqfp->inmap['_']  = eslDSQ_ILLEGAL;
   } else {
     for (x =  0;  x < 128;  x++) sqfp->inmap[x] = eslDSQ_ILLEGAL;
     for (x = 'A'; x <= 'Z'; x++) sqfp->inmap[x] = x;
@@ -4365,6 +4369,8 @@ inmap_genbank(ESL_SQFILE *sqfp, const ESL_DSQ *abc_inmap)
   if (abc_inmap != NULL) {
     for (x = 0; x < 128; x++) sqfp->inmap[x] = abc_inmap[x];
     sqfp->inmap['-']  = eslDSQ_ILLEGAL;                      // don't let the abc_inmap map the gap char; this is an ungapped file format
+    sqfp->inmap['.']  = eslDSQ_ILLEGAL;                      //   ... nor its synonyms . and _
+    sqfp->inmap['_']  = eslDSQ_ILLEGAL;
   } else {
     for (x =  0;  x < 128;  x++) sqfp->inmap[x] = eslDSQ_ILLEGAL;
     for (x = 'A'; x <= 'Z'; x++) sqfp->inmap[x] = x;
@@ -4507,6 +4513,8 @@ inmap_daemon(ESL_SQFILE *sqfp, const ESL_DSQ *abc_inmap)
   if (abc_inmap != NULL) {
     for (x = 0; x < 128; x++) sqfp->inmap[x] = abc_inmap[x];
     sqfp->inmap['-']  = eslDSQ_ILLEGAL;                      // don't let the abc_inmap map the gap char; this is an ungapped file format
+    sqfp->inmap['.']  = eslDSQ_ILLEGAL;                      //   ... nor its synonyms . and _
+    sqfp->inmap['_']  = eslDSQ_ILLEGAL;
   } else {
     for (x =  0;  x < 128;  x++) sqfp->inmap[x] = eslDSQ_ILLEGAL;
     for (x = 'A'; x <= 'Z'; x++) sqfp->inmap[x] = x;
@@ -6638,6 +6646,57 @@ utest_mode_mismatch(void)
 }
 
 
+/* utest_gap_chars()
+ *
+ * Gap characters (- and its synonyms . and _) in an unaligned
+ * sequence file are a parse error (eslEFORMAT) in text and digital
+ * mode, with esl_sqfile_Read() and esl_sqfile_ReadWindow(). Without
+ * the explicit check, a digital alphabet's inmap would read . and _
+ * as gaps.
+ */
+static void
+utest_gap_chars(void)
+{
+  char          msg[256];
+  char          tmpfile[32];
+  char          data[64];
+  char          gapchars[] = "-._";
+  int           types[3]   = { eslRNA, eslDNA, eslAMINO };
+  ESL_ALPHABET *abc        = NULL;
+  ESL_SQFILE   *sqfp       = NULL;
+  ESL_SQ       *sq         = NULL;
+  int           t, g, do_digital, do_window;
+
+  for (t = 0; t < 3; t++)
+    {
+      abc = esl_alphabet_Create(types[t]);
+      for (g = 0; g < strlen(gapchars); g++)
+        for (do_digital = 0; do_digital < 2; do_digital++)
+          for (do_window = 0; do_window < 2; do_window++)
+            {
+              snprintf(msg, 256, "sqfile gap chars unit test failed (%c, %s, %s)", gapchars[g], (do_digital ? "digital" : "text"), (do_window ? "ReadWindow()" : "Read()"));
+              snprintf(data, 64, ">seq1\nACG%cCA\n", gapchars[g]);
+              write_test_file(tmpfile, data, FALSE);
+
+              if (do_digital) {
+                if (esl_sqfile_OpenDigital(abc, tmpfile, eslSQFILE_FASTA, NULL, &sqfp) != eslOK) esl_fatal(msg);
+                sq = esl_sq_CreateDigital(abc);
+              } else {
+                if (esl_sqfile_Open(tmpfile, eslSQFILE_FASTA, NULL, &sqfp) != eslOK) esl_fatal(msg);
+                sq = esl_sq_Create();
+              }
+              if (do_window) { if (esl_sqfile_ReadWindow(sqfp, 0, 100, sq) != eslEFORMAT) esl_fatal(msg); }
+              else           { if (esl_sqfile_Read(sqfp, sq)               != eslEFORMAT) esl_fatal(msg); }
+
+              esl_sqfile_Close(sqfp);
+              esl_sq_Destroy(sq);
+              remove(tmpfile);
+            }
+      esl_alphabet_Destroy(abc);
+    }
+}
+
+
 /* utest_buffer_edges()
  *
  * A sequence record that ends within two bytes of the end of the
@@ -6812,6 +6871,7 @@ main(int argc, char **argv)
   utest_uniprot();
   utest_inmap_options();
   utest_mode_mismatch();
+  utest_gap_chars();
   utest_buffer_edges(r, abc);
 
   for (i = 0; i < N; i++) esl_sq_Destroy(sqarr[i]);
