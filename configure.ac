@@ -474,7 +474,7 @@ AC_CHECK_HEADERS([\
 ])
 
 # Check for sysctl.h separately.  On OpenBSD, it requires
-# <sys/param.h> and autoconf needs special logic to deal w. this as
+# <sys/param.h> and autoconf needs special logic to deal w/ this, as
 # follows.
 AC_CHECK_HEADERS([sys/param.h])
 AC_CHECK_HEADERS([sys/sysctl.h], [], [], 
@@ -551,8 +551,10 @@ AC_CHECK_FUNCS([ \
   erfc           \
   fmemopen       \
   getpid         \
+  msync          \
   _mm_malloc     \
   popen          \
+  posix_fadvise  \
   posix_memalign \
   strcasecmp     \
   strsep         \

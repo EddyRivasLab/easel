@@ -9,6 +9,13 @@ Additionally, it can read individual unaligned sequences from multiple
 alignment files in several different formats, including Stockholm,
 Clustal, aligned FASTA, A3M, PSI-BLAST, and Phylip.
 
+Compared to other fast FASTA parsers including Heng Li's kseq,
+Helicase, Needletail, Paraseq, and RabbitFX, esl_sqfile's parser is
+slower (currently about 1.4x slower than kseq), but is more robust to
+allowing common variations and catching errors in FASTA files. For
+example, esl_sqfile rejects invalid characters, skips spaces and tabs
+in sequence lines, and accepts both lower and upper case residues.
+
 Sequences can be read from normal files, directly from a `stdin` pipe,
 or from `gzip`-compressed files.
 

@@ -52,9 +52,11 @@
 
 /* Headers */
 #undef HAVE_ENDIAN_H
+#undef HAVE_FCNTL_H
 #undef HAVE_INTTYPES_H
 #undef HAVE_STDINT_H
 #undef HAVE_UNISTD_H
+#undef HAVE_SYS_MMAN_H
 #undef HAVE_SYS_TYPES_H
 #undef HAVE_STRINGS_H
 #undef HAVE_NETINET_IN_H	/* On FreeBSD, you need netinet/in.h for struct sockaddr_in */
@@ -84,8 +86,10 @@
 #undef HAVE_FMEMOPEN        // esl_sqfile unit tests
 #undef HAVE_GETCWD          // esl_getcwd
 #undef HAVE_GETPID          // esl_random
+#undef HAVE_MSYNC           // easel:esl_file_FlushCache()
 #undef HAVE__MM_MALLOC      // esl_alloc
 #undef HAVE_POPEN           // various file parsers that check for piped input
+#undef HAVE_POSIX_FADVISE   // easel:esl_file_FlushCache()
 #undef HAVE_POSIX_MEMALIGN  // esl_alloc
 #undef HAVE_STRCASECMP      // easel::esl_strcasecmp()
 #undef HAVE_STRSEP          // easel::esl_strsep()

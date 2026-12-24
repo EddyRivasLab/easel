@@ -490,6 +490,7 @@ extern int  esl_FileEnvOpen(const char *fname, const char *env,
 extern int  esl_tmpfile(char *basename6X, FILE **ret_fp);
 extern int  esl_tmpfile_named(char *basename6X, FILE **ret_fp);
 extern int  esl_getcwd(char **ret_cwd);
+extern int  esl_file_FlushCache(const char *filename);
 
 /* 8. Typed comparison routines. */
 extern int  esl_DCompare(double x0, double x, double r_tol, double a_tol);

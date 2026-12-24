@@ -26,9 +26,11 @@
 #include <ctype.h>
 
 #ifdef HAVE_UNISTD_H
-#include <unistd.h>		
+#include <unistd.h>	 // defines _POSIX_VERSION
 #endif
 #ifdef _POSIX_VERSION
+#include <fcntl.h>       // needed in esl_file_FlushCache()
+#include <sys/mman.h>    //  .. ditto ..
 #include <sys/stat.h>
 #include <sys/types.h>
 #endif
@@ -2144,6 +2146,77 @@ esl_getcwd(char **ret_cwd)
   *ret_cwd = NULL;
   return eslEUNIMPLEMENTED;
 #endif
+}
+
+
+/* Function:  esl_file_FlushCache()
+ * Synopsis:  Evict a file's pages from the filesystem cache.
+ * Incept:    SRE, Mon 21 Dec 2026 [AVE Madrid>Zaragoza]
+ *
+ * Purpose:   Evict <filename>'s pages from the OS page cache. This is
+ *            for benchmarks that want to measure cold file inputs.
+ *
+ *            On systems that have posix_fadvise and the
+ *            POSIX_FADV_DONTNEED flag, including Linux, we use
+ *            posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED).
+ *
+ *            On MacOS, we do a msync(MS_INVALIDATE) call on a shared
+ *            mapping. This is not documented to flush the page cache,
+ *            but at least on MacOS 26 it does.
+ *
+ *            Otherwise, we return <eslEUNIMPLEMENTED>: we don't have a
+ *            way to flush page cache on this system.
+ *
+ * Args:      filename - path to file to flush out of the cache
+ *
+ * Returns:   <eslOK> on success.
+ *            <eslEUNIMPLEMENTED> if we don't know how to flush cache on this system.
+ *            <eslENOTFOUND> if <filename> couldn't be opened.
+ *
+ * Throws:    <eslESYS> if a system call fails.
+ *
+ * Xref:      [2026/1217-easel-read-speed]
+ */
+int
+esl_file_FlushCache(const char *filename)
+{
+#ifdef _POSIX_VERSION
+  int fd = -1;
+  int status;
+
+  if ((fd = open(filename, O_RDONLY)) < 0) return eslENOTFOUND;
+  
+#if defined(HAVE_POSIX_FADVISE) && defined(POSIX_FADV_DONTNEED)
+  if (posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED) != 0) ESL_XEXCEPTION(eslESYS, "esl_file_FlushCache: posix_fadvise failed");
+#elif defined(__APPLE__) && defined(__MACH__) && defined(HAVE_MSYNC)
+  { 
+    off_t sz;
+    void *p;
+
+    if ((sz = lseek(fd, 0, SEEK_END)) < 0) ESL_XEXCEPTION(eslESYS, "esl_file_FlushCache: lseek failed");
+    if (sz > 0) {
+      if ((p = mmap(0, sz, PROT_READ, MAP_SHARED, fd, 0)) == MAP_FAILED)
+        ESL_XEXCEPTION(eslESYS, "esl_file_FlushCache: mmap failed");
+      status = msync(p, sz, MS_INVALIDATE);
+      munmap(p, sz);
+      if (status != 0) ESL_XEXCEPTION(eslESYS, "esl_file_FlushCache: msync() failed");
+    }
+  }
+#else
+  status = eslEUNIMPLEMENTED;
+  goto ERROR;
+#endif
+  close(fd);
+  return eslOK;
+
+ ERROR:
+  if (fd >= 0) close(fd);
+  return status;
+
+#else  // non-POSIX: no open(), close(), etc.
+  ESL_UNUSED(filename);
+  return eslEUNIMPLEMENTED;
+#endif  
 }
 /*----------------- end of file path/name functions ------------------------*/
 

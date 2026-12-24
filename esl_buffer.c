@@ -1572,12 +1572,12 @@ esl_buffer_Read(ESL_BUFFER *bf, size_t nbytes, void *p)
 {
   int status;
 
-  if (bf->n - bf->pos < nbytes)
+  if (bf->n - bf->pos < (esl_pos_t) nbytes)
     {
       status = buffer_refill(bf, nbytes + bf->pagesize);
-      if       (status == eslEOF)       return eslEOF;
-      else if  (status != eslOK)        return status; /* EMEM, ESYS, EINCONCEIVABLE */
-      else if  (bf->n-bf->pos < nbytes) return eslEOF;
+      if       (status == eslEOF)                   return eslEOF;
+      else if  (status != eslOK)                    return status; /* EMEM, ESYS, EINCONCEIVABLE */
+      else if  (bf->n-bf->pos < (esl_pos_t) nbytes) return eslEOF;
     }
 
   memcpy(p, bf->mem+bf->pos, nbytes);
@@ -1929,14 +1929,28 @@ buffer_counttok(ESL_BUFFER *bf, const char *sep, esl_pos_t *ret_nc)
  *****************************************************************/
 #ifdef eslBUFFER_BENCHMARK
 
-/* compile: gcc -g -Wall -I. -L. -o esl_buffer_benchmark -DeslBUFFER_BENCHMARK esl_buffer.c -leasel -lm
- * run:     ./esl_buffer_benchmark
+/* Each benchmark function takes the same args:
+ *   benchmark_*(infile, bufsize, pagesize, filesize, &magic)
+ *
+ * and runs one kind of file input strategy. Benchmarks that don't use
+ * the <bufsize>, <pagesize>, or <filesize> args just ignore them.
+ *    bufsize:  size of an fread() or read() input buffer
+ *    pagesize: size of a memory page, for <magic> touches
+ *    filesize: size of <infile>, total
+ * 
+ * The main() runs each one in turn and times them. The returned
+ * <*magic> is just a dummy calculation that uses the input,
+ * preventing an optimizer from optimizing out the reads.
  */
 #include <esl_config.h>
 
 #include <stdio.h>
+#ifdef HAVE_UNISTD_H
+#include <unistd.h>
+#endif
+#ifdef _POSIX_VERSION   // Entire benchmark code requires POSIX. At the end, an #else provides a fallback main() that just issues a warning.
 #include <fcntl.h>
-#include <sys/mman.h>
+#include <sys/mman.h>   // mmap() and friends
 #include <sys/stat.h>
 
 #include "easel.h"
@@ -1945,241 +1959,251 @@ buffer_counttok(ESL_BUFFER *bf, const char *sep, esl_pos_t *ret_nc)
 #include "esl_stopwatch.h"
 
 static ESL_OPTIONS options[] = {
-  /* name                      type   default  env  range togs  reqs  incomp       help                                       docgrp */
-  { "-h",              eslARG_NONE,    FALSE, NULL, NULL, NULL, NULL, NULL, "show help and usage",                                0},
-  { "--with-oneread",  eslARG_NONE,    FALSE, NULL, NULL, NULL, NULL, NULL, "run single slurp times too (<infile> fits in RAM)",  0},
+  /* name                      type   default  env  range togs  reqs  incomp       help                                             docgrp */
+  { "-h",              eslARG_NONE,    FALSE, NULL, NULL, NULL, NULL, NULL, "show help and usage",                                        0},
+  { "-w",              eslARG_NONE,    FALSE, NULL, NULL, NULL, NULL, NULL, "do warm timings, not cold (assumes <infile> fits in cache)", 0},
+  { "--with-oneread",  eslARG_NONE,    FALSE, NULL, NULL, NULL, NULL, NULL, "run single slurp times too (assumes <infile> fits in RAM)",  0},
   { 0,0,0,0,0,0,0,0,0,0},
 };
 static char usage[]  = "[-options] <infile>";
 static char banner[] = "benchmark driver for buffer module";
 
-
 static void
-benchmark_buffer_raw(char *filename, esl_pos_t *counts)
+benchmark_fread(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
 {
-  ESL_BUFFER *bf = NULL;
-  char       *p;
-  esl_pos_t   nc;
-  esl_pos_t   pos;
+  ESL_UNUSED(pagesize);
+  ESL_UNUSED(filesize);
+  FILE     *fp    = NULL;
+  char     *buf   = NULL;
+  uint64_t  magic = 0;
 
-  esl_buffer_OpenFile(filename, &bf);
-  while (esl_buffer_Get(bf, &p, &nc) == eslOK)
-    {
-      for (pos = 0; pos < nc; pos++)
-	counts[(int) p[pos]]++;
+  if ((fp  = fopen(filename, "rb")) == NULL) esl_fatal("fopen failed");
+  if ((buf = malloc(bufsize))       == NULL) esl_fatal("malloc failed");
 
-      esl_buffer_Set(bf, p, nc);
-    }
-  esl_buffer_Close(bf);
-  return;
+  while (fread(buf, 1, bufsize, fp) > 0)
+    magic += buf[0];
+  if (  ferror(fp)) esl_fatal("fread failed");
+  if (! feof(fp))   esl_fatal("fread not at EOF");
+
+  free(buf);
+  fclose(fp);
+  *ret_magic = magic;
 }
 
 static void
-benchmark_buffer_lines(char *filename, esl_pos_t *counts)
+benchmark_mmap(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
 {
-  ESL_BUFFER *bf = NULL;
-  char       *p;
-  esl_pos_t   nc;
-  esl_pos_t   pos;
-
-  esl_buffer_OpenFile(filename, &bf);
-  while (esl_buffer_GetLine(bf, &p, &nc) == eslOK)
-    {
-      for (pos = 0; pos < nc; pos++)
-	counts[(int) p[pos]]++;
-    }
-  esl_buffer_Close(bf);
-  return;
-}
-
-static void
-benchmark_buffer_stream_raw(char *filename, esl_pos_t *counts)
-{
-  FILE       *fp = fopen(filename, "rb");
-  ESL_BUFFER *bf = NULL;
-  char       *p;
-  esl_pos_t   nc;
-  esl_pos_t   pos;
-
-  esl_buffer_OpenStream(fp, &bf);
-  while (esl_buffer_Get(bf, &p, &nc) == eslOK)
-    {
-      for (pos = 0; pos < nc; pos++)
-	counts[(int) p[pos]]++;
-
-      esl_buffer_Set(bf, p, nc);
-    }
-  esl_buffer_Close(bf);
-  return;
-}
-
-static void
-benchmark_buffer_stream_lines(char *filename, esl_pos_t *counts)
-{
-  FILE       *fp = fopen(filename, "rb");
-  ESL_BUFFER *bf = NULL;
-  char       *p;
-  esl_pos_t   nc;
-  esl_pos_t   pos;
-
-  esl_buffer_OpenStream(fp, &bf);
-  while (esl_buffer_GetLine(bf, &p, &nc) == eslOK)
-    {
-      for (pos = 0; pos < nc; pos++)
-	counts[(int) p[pos]]++;
-    }
-  esl_buffer_Close(bf);
-  return;
-}
-
-static void
-benchmark_buffer_tokens(char *filename, esl_pos_t *counts)
-{
-  FILE       *fp   = fopen(filename, "rb");
-  ESL_BUFFER *bf   = NULL;
-  char       sep[] = " \t\r\n";
-  char       *tok;
-  esl_pos_t   nc;
-  esl_pos_t   pos;
-
-  esl_buffer_OpenStream(fp, &bf);
-  while (esl_buffer_GetToken(bf, sep, &tok, &nc) == eslOK)
-    {
-      for (pos = 0; pos < nc; pos++)
-	counts[(int) tok[pos]]++;
-    }
-  esl_buffer_Close(bf);
-  return;
-}
-  
-
-static void
-benchmark_mmap(char *filename, esl_pos_t filesize, esl_pos_t *counts)
-{
+  ESL_UNUSED(bufsize);
   char     *buf      = NULL;
   int       prot     = PROT_READ;
   int       flags    = MAP_FILE | MAP_PRIVATE;
   int       fd       = -1;
   off_t     offset   = 0;
-  esl_pos_t pos;
+  uint64_t  magic    = 0;
+  int64_t   pos;
 
-  fd = open(filename, O_RDONLY);
-  buf = (char *) mmap(0, filesize, prot, flags, fd, offset);
-  //  posix_madvise(buf, len,  POSIX_MADV_SEQUENTIAL);
+  if ((fd = open(filename, O_RDONLY))                              < 0)          esl_fatal("open failed");
+  if ((buf = (char *) mmap(0, filesize, prot, flags, fd, offset)) == MAP_FAILED) esl_fatal("mmap failed");
   close(fd);
 
-  for (pos = 0; pos < filesize; pos++)
-    counts[(int) buf[pos]]++;
+  for (pos = 0; pos < filesize; pos += pagesize)
+    magic += buf[pos];
 
   munmap(buf, filesize);
-  return;
+  *ret_magic = magic;
 }
 
 static void
-benchmark_one_read(char *filename, esl_pos_t filesize, esl_pos_t *counts)
+benchmark_buffer_raw(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
 {
-  int       fd    = -1;
-  char     *buf   = malloc(filesize);
-  int       n;
-  esl_pos_t pos;
+  ESL_UNUSED(bufsize);
+  ESL_UNUSED(filesize);
+  ESL_BUFFER *bf    = NULL;
+  uint64_t    magic = 0;    
+  char       *p;
+  esl_pos_t   nc;
+  esl_pos_t   pos;
 
-  fd = open(filename, O_RDONLY);
-  if (( n = read(fd, buf, filesize)) != filesize) esl_fatal("bad read()");
-  close(fd);
-
-  for (pos = 0; pos < filesize; pos++)
-    counts[(int) buf[pos]]++;
-
-  free(buf);
-  return;
-}  
+  esl_buffer_OpenFile(filename, &bf);
+  while (esl_buffer_Get(bf, &p, &nc) == eslOK)
+    {
+      for (pos = 0; pos < nc; pos += pagesize) magic += p[pos];
+      esl_buffer_Set(bf, p, nc);
+    }
+  esl_buffer_Close(bf);
+  *ret_magic = magic;
+}
 
 static void
-benchmark_one_fread(char *filename, esl_pos_t filesize, esl_pos_t *counts)
+benchmark_buffer_stream_raw(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
 {
+  ESL_UNUSED(bufsize);
+  ESL_UNUSED(filesize);
+  FILE       *fp    = fopen(filename, "rb");
+  ESL_BUFFER *bf    = NULL;
+  uint64_t    magic = 0;
+  char       *p;
+  esl_pos_t   nc;
+  esl_pos_t   pos;
+
+  esl_buffer_OpenStream(fp, &bf);
+  while (esl_buffer_Get(bf, &p, &nc) == eslOK)
+    {
+      for (pos = 0; pos < nc; pos += pagesize) magic += p[pos];
+      esl_buffer_Set(bf, p, nc);
+    }
+  esl_buffer_Close(bf);
+  *ret_magic = magic;
+}
+
+static void
+benchmark_one_fread(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
+{
+  ESL_UNUSED(bufsize);
   FILE     *fp    = NULL;
   char     *buf   = NULL;
-  size_t    n;
-  esl_pos_t pos;
+  uint64_t  magic = 0;
+  int64_t   n;
+  int64_t   pos;
 
-  if ((fp  = fopen(filename, "rb")) == NULL) esl_fatal("fopen failed");
-  if ((buf = malloc(filesize))      == NULL) esl_fatal("malloc failed");
-
-  if ((n = fread(buf, 1, filesize, fp)) != filesize) esl_fatal("bad fread()");
+  if ((fp  = fopen(filename, "rb"))       == NULL)     esl_fatal("fopen failed");
+  if ((buf = malloc(filesize))            == NULL)     esl_fatal("malloc failed");
+  if ((n   = fread(buf, 1, filesize, fp)) != filesize) esl_fatal("bad fread()");
   fclose(fp);
   
-  for (pos = 0; pos < filesize; pos++)
-    counts[(int) buf[pos]]++;
+  for (pos = 0; pos < filesize; pos += pagesize)
+    magic += buf[pos];
+
   free(buf);
-  return;
+  *ret_magic = magic;
 }
 
 static void
-benchmark_fgets(char *filename, esl_pos_t *counts)
+benchmark_buffer_lines(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
 {
-  FILE *fp  = NULL;
-  char *buf = NULL;
-  char *p;
+  ESL_UNUSED(bufsize);
+  ESL_UNUSED(pagesize);
+  ESL_UNUSED(filesize);
+  ESL_BUFFER *bf    = NULL;
+  uint64_t    magic = 0;      
+  char       *p;
+  esl_pos_t   nc;
+
+  esl_buffer_OpenFile(filename, &bf);
+  while (esl_buffer_GetLine(bf, &p, &nc) == eslOK)
+    magic += p[0];
+  esl_buffer_Close(bf);
+  *ret_magic = magic;
+}
+
+static void
+benchmark_buffer_stream_lines(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
+{
+  ESL_UNUSED(bufsize);
+  ESL_UNUSED(pagesize);
+  ESL_UNUSED(filesize);
+  FILE       *fp    = fopen(filename, "rb");
+  ESL_BUFFER *bf    = NULL;
+  uint64_t    magic = 0;
+  char       *p;
+  esl_pos_t   nc;
+
+  esl_buffer_OpenStream(fp, &bf);
+  while (esl_buffer_GetLine(bf, &p, &nc) == eslOK)
+    magic += p[0];
+  esl_buffer_Close(bf);
+  *ret_magic = magic;
+}
+
+static void
+benchmark_fgets(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
+{
+  ESL_UNUSED(bufsize);
+  ESL_UNUSED(pagesize);
+  ESL_UNUSED(filesize);
+  FILE     *fp    = NULL;
+  char     *buf   = NULL;
+  uint64_t  magic = 0;
 
   if ((fp  = fopen(filename, "rb")) == NULL) esl_fatal("fopen failed");
-  if ((buf = malloc(4096))          == NULL) esl_fatal("malloc failed");
+  if ((buf = malloc(4096))          == NULL) esl_fatal("malloc failed");  // sets arbitrary max line length of 4096. Pfam-A.full exceeds this, but we're just timing.
   
   while (fgets(buf, 4096, fp) != NULL)
-    {
-      for (p = buf; *p != '\0'; p++) 
-	counts[(int) (*p)]++;
-    }
+    magic += buf[0];
+
   fclose(fp);
   free(buf);
-  return;
+  *ret_magic = magic;
 }
 
 static void
-benchmark_strtok(char *filename, esl_pos_t *counts)
+benchmark_esl_fgets(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
 {
-  FILE *fp  = NULL;
-  char *buf = NULL;
-  char *tok = NULL;
-  char *p, *p2;
+  ESL_UNUSED(bufsize);
+  ESL_UNUSED(pagesize);
+  ESL_UNUSED(filesize);
+  FILE     *fp  = NULL;
+  char     *buf = NULL;
+  int       n   = 0;
+  uint64_t  magic = 0;
+
+  if ((fp = fopen(filename, "rb")) == NULL) esl_fatal("fopen failed");
+
+  while (esl_fgets(&buf, &n, fp) == eslOK)
+    magic += buf[0];
+
+  fclose(fp);
+  free(buf);
+  *ret_magic = magic;
+}
+
+static void
+benchmark_strtok(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
+{
+  ESL_UNUSED(bufsize);
+  ESL_UNUSED(pagesize);
+  ESL_UNUSED(filesize);
+  FILE     *fp    = NULL;
+  char     *buf   = NULL;
+  char     *tok   = NULL;
+  uint64_t  magic = 0;
+  char     *p;
 
   if ((fp  = fopen(filename, "rb")) == NULL) esl_fatal("fopen failed");
-  if ((buf = malloc(8192))          == NULL) esl_fatal("malloc failed");
+  if ((buf = malloc(4096))          == NULL) esl_fatal("malloc failed");  // sets arbitrary max line length of 4096. Pfam-A.full exceeds this, but we're just timing.
 
-  while (fgets(buf, 8192, fp) != NULL)
+  while (fgets(buf, 4096, fp) != NULL)
     {
       p = buf;
       do {
 	if ((tok = strtok(p, " \t\r\n")) != NULL)
-	  {
-	    for (p2 = tok; *p2 != '\0'; p2++) 
-	      counts[(int) (*p2)]++;
-	  } 
+          magic += tok[0];
 	p = NULL;
       }	while (tok);
     }
   fclose(fp);
   free(buf);
-  return;
+  *ret_magic = magic;
 }
 
 static void
-benchmark_esl_fgets(char *filename, esl_pos_t *counts)
+benchmark_buffer_tokens(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
 {
-  FILE *fp  = NULL;
-  char *buf = NULL;
-  int   n   = 0;
-  char *p;
+  ESL_UNUSED(bufsize);
+  ESL_UNUSED(pagesize);
+  ESL_UNUSED(filesize);
+  FILE       *fp    = fopen(filename, "rb");
+  ESL_BUFFER *bf    = NULL;
+  char        sep[] = " \t\r\n";
+  uint64_t    magic = 0;
+  char       *tok;
+  esl_pos_t   nc;
 
-  if ((fp = fopen(filename, "rb")) == NULL) esl_fatal("fopen failed");
-
-  while (esl_fgets(&buf, &n, fp) == eslOK)
-    {
-      for (p = buf; *p != '\0'; p++) 
-	counts[(int) (*p)]++;
-    }
-  fclose(fp);
-  free(buf);
-  return;
+  esl_buffer_OpenStream(fp, &bf);
+  while (esl_buffer_GetToken(bf, sep, &tok, &nc) == eslOK)
+    magic += tok[0];
+  esl_buffer_Close(bf);
+  *ret_magic = magic;
 }
 
 int
@@ -2188,34 +2212,71 @@ main(int argc, char **argv)
   ESL_GETOPTS    *go          = esl_getopts_CreateDefaultApp(options, 1, argc, argv, banner, usage);
   ESL_STOPWATCH  *w           = esl_stopwatch_Create();
   char           *infile      = esl_opt_GetArg(go, 1);
+  int             do_warmup   = esl_opt_GetBoolean(go, "-w");
+  int             do_slurps   = esl_opt_GetBoolean(go, "--with-oneread");
+  uint64_t        tot_magic   = 0;  // "magic" is used throughout to do just enough on the input to keep the optimizer from optimizing out the reads
+  int64_t          bufsize     = 65536;
+  int64_t          pagesize;
+  int64_t          filesize;
   struct stat     fstats;
-  esl_pos_t       filesize;
-  esl_pos_t       counts[256];
-  
-  stat(infile, &fstats);
-  filesize = fstats.st_size;  
+  uint64_t        magic;
+  int             i;
+  static const struct {
+    void (*f)(const char *, int64_t, int64_t, int64_t, uint64_t *);
+    const char *mesg;
+    int is_slurped;
+  } benchmarks[] = {
+    { benchmark_fread,               "fread():                         ", FALSE },
+    { benchmark_mmap,                "mmap():                          ", FALSE },
+    { benchmark_buffer_raw,          "ESL_BUFFER (OpenFile, raw):      ", FALSE },
+    { benchmark_buffer_stream_raw,   "ESL_BUFFER (OpenStream, raw):    ", FALSE },
+    { benchmark_one_fread,           "one fread():                     ", TRUE  },
+    { benchmark_buffer_lines,        "ESL_BUFFER (OpenFile, lines):    ", FALSE },
+    { benchmark_buffer_stream_lines, "ESL_BUFFER (OpenStream, lines):  ", FALSE },
+    { benchmark_fgets,               "fgets():                         ", FALSE },
+    { benchmark_esl_fgets,           "esl_fgets():                     ", FALSE },
+    { benchmark_strtok,              "strtok():                        ", FALSE },
+    { benchmark_buffer_tokens,       "ESL_BUFFER (OpenStream, tokens): ", FALSE },
+  };
+  int nbenchmarks = sizeof(benchmarks) / sizeof(benchmarks[0]);
 
-  /* roughly in fastest->slowest order */
-  esl_stopwatch_Start(w);  benchmark_mmap               (infile, filesize, counts);  esl_stopwatch_Stop(w);  esl_stopwatch_Display(stdout, w, "mmap():                      ");
-  esl_stopwatch_Start(w);  benchmark_buffer_stream_raw  (infile,           counts);  esl_stopwatch_Stop(w);  esl_stopwatch_Display(stdout, w, "ESL_BUFFER (stream, raw):    ");
-  esl_stopwatch_Start(w);  benchmark_buffer_raw         (infile,           counts);  esl_stopwatch_Stop(w);  esl_stopwatch_Display(stdout, w, "ESL_BUFFER (mmap, raw):      ");
-  if (esl_opt_GetBoolean(go, "--with-oneread")) {
-    esl_stopwatch_Start(w);  benchmark_one_read         (infile, filesize, counts);  esl_stopwatch_Stop(w);  esl_stopwatch_Display(stdout, w, "one read():                  ");
-    esl_stopwatch_Start(w);  benchmark_one_fread        (infile, filesize, counts);  esl_stopwatch_Stop(w);  esl_stopwatch_Display(stdout, w, "one fread():                 ");
-  }
-  esl_stopwatch_Start(w);  benchmark_fgets              (infile,           counts);  esl_stopwatch_Stop(w);  esl_stopwatch_Display(stdout, w, "fgets():                     ");
-  esl_stopwatch_Start(w);  benchmark_esl_fgets          (infile,           counts);  esl_stopwatch_Stop(w);  esl_stopwatch_Display(stdout, w, "esl_fgets():                 ");
-  esl_stopwatch_Start(w);  benchmark_buffer_lines       (infile,           counts);  esl_stopwatch_Stop(w);  esl_stopwatch_Display(stdout, w, "ESL_BUFFER (mmap, lines):    ");
-  esl_stopwatch_Start(w);  benchmark_buffer_stream_lines(infile,           counts);  esl_stopwatch_Stop(w);  esl_stopwatch_Display(stdout, w, "ESL_BUFFER (stream, lines):  ");
-  esl_stopwatch_Start(w);  benchmark_strtok             (infile,           counts);  esl_stopwatch_Stop(w);  esl_stopwatch_Display(stdout, w, "strtok():                    ");
-  esl_stopwatch_Start(w);  benchmark_buffer_tokens      (infile,           counts);  esl_stopwatch_Stop(w);  esl_stopwatch_Display(stdout, w, "ESL_BUFFER (stream, tokens): ");
+  if (stat(infile, &fstats) < 0) esl_fatal("couldn't stat() %s: file not found or not readable", infile);
+  filesize = fstats.st_size;
+#ifdef HAVE_SYSCONF
+  pagesize = sysconf(_SC_PAGESIZE);
+#else
+  pagesize = 4096;
+#endif  
+
+  if (do_warmup) benchmark_fread(infile, bufsize, pagesize, filesize, &magic);
+
+  for (i = 0; i < nbenchmarks; i++)
+    {
+      if (! do_slurps && benchmarks[i].is_slurped) continue;
+
+      if (! do_warmup) {
+        if (esl_file_FlushCache(infile) != eslOK) esl_fatal("can't flush cache on this system; use -w");
+      }
+
+      esl_stopwatch_Start(w);
+
+      benchmarks[i].f(infile, bufsize, pagesize, filesize, &magic);
+
+      esl_stopwatch_Stop(w);
+      esl_stopwatch_Display(stdout, w, benchmarks[i].mesg);
+      tot_magic = (tot_magic + magic) / 1000000;
+    }
+
+  printf("\n(ignore this number: %" PRIu64 ")\n", tot_magic);
 
   esl_stopwatch_Destroy(w);
   esl_getopts_Destroy(go);
   return 0;
 }
-
-#endif /*eslBUFFER_BENCHMARK*/
+#else
+int main(void) { esl_fatal("esl_buffer_benchmark requires POSIX"); }
+#endif // _POSIX_VERSION 
+#endif // eslBUFFER_BENCHMARK
 /*----------------- end, benchmark driver -----------------------*/
 
 

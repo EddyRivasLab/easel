@@ -188,7 +188,7 @@ format_time_string(char *buf, double sec, int do_frac)
  * Throws:    <eslEWRITE> on any system write error, such as filled disk.
  */
 int 
-esl_stopwatch_Display(FILE *fp, ESL_STOPWATCH *w, char *prefix)
+esl_stopwatch_Display(FILE *fp, ESL_STOPWATCH *w, const char *prefix)
 {
   char buf[128];	/* (safely holds up to 10^14 years; I'll be dead by then) */
   

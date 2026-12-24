@@ -45,7 +45,7 @@ extern void           esl_stopwatch_Destroy(ESL_STOPWATCH *w);
 
 extern int esl_stopwatch_Start(ESL_STOPWATCH *w);
 extern int esl_stopwatch_Stop(ESL_STOPWATCH *w);
-extern int esl_stopwatch_Display(FILE *fp, ESL_STOPWATCH *w, char *prefix);
+extern int esl_stopwatch_Display(FILE *fp, ESL_STOPWATCH *w, const char *prefix);
 
 extern double esl_stopwatch_GetElapsed(ESL_STOPWATCH *w);
 
