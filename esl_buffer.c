@@ -24,8 +24,6 @@
 #include <unistd.h>
 #endif
 #ifdef _POSIX_VERSION
-#include <fcntl.h>
-#include <sys/mman.h>
 #include <sys/stat.h>
 #endif /* _POSIX_VERSION */
 
@@ -33,10 +31,6 @@
 #include "esl_mem.h"
 
 #include "esl_buffer.h"
-
-static int buffer_init_file_mmap   (ESL_BUFFER *bf, esl_pos_t filesize);
-static int buffer_init_file_slurped(ESL_BUFFER *bf, esl_pos_t filesize);
-static int buffer_init_file_basic  (ESL_BUFFER *bf);
 
 static int buffer_refill   (ESL_BUFFER *bf, esl_pos_t nmin);
 static int buffer_countline(ESL_BUFFER *bf, esl_pos_t *opt_nc, esl_pos_t *opt_nskip);
@@ -105,10 +99,7 @@ esl_buffer_Create(void)
  *            files automatically (any <filename> ending in <.gz> is
  *            opened as a pipe from <gzip -dc>), and allows using an
  *            environment variable to specify a colon-delimited list
- *            of directories in which <filename> may be found. Normal
- *            files are memory mapped (if <mmap()> is available) when
- *            they are large, and slurped into memory if they are
- *            small.
+ *            of directories in which <filename> may be found.
  *
  *            If <filename> is '-' (a single dash character), 
  *            capture the standard input stream rather than 
@@ -128,11 +119,7 @@ esl_buffer_Create(void)
  *            it by running <gzip -dc d/filename 2>/dev/null>,
  *            capturing the standard output from gunzip decompression
  *            in the <ESL_BUFFER>. Otherwise, open <d/filename> as a
- *            normal file. If its size is not more than
- *            <eslBUFFER_SLURPSIZE> (default 4 MB), it is slurped into
- *            memory; else, if <mmap()> is available, it is memory
- *            mapped; else, it is opened as a read-only binary stream
- *            with <fopen()> in mode <"rb">.
+ *            normal file which will be read sequentially with <fread()>.
  *
  * Args:      filename  - file to open for reading; or '-' for STDIN
  *            envvar    - name of an environment variable in which to
@@ -143,6 +130,7 @@ esl_buffer_Create(void)
  * Returns:   <eslOK> on success; <*ret_bf> is the new <ESL_BUFFER>.
  * 
  *            <eslENOTFOUND> if file isn't found or isn't readable.
+ *
  *            <eslFAIL> if gzip -dc fails on a .gz file, probably 
  *            because a gzip executable isn't found in PATH. 
  *            
@@ -202,36 +190,25 @@ esl_buffer_Open(const char *filename, const char *envvar, ESL_BUFFER **ret_bf)
  *            
  *            <filename> may be a relative path such as <subdir/foo>
  *            or a full path such as </my/dir/foo>.
- *            
- *            On a POSIX-compliant system, large files are memory 
- *            mapped, and small files are just slurped into memory.
- *
- *            On non-POSIX systems, the file is opened as a stream.
- *            On a short initial read (if the file size is smaller than
- *            the buffer page size), the file is considered to be
- *            completely slurped.
  *
  * Args:      filename  - name of (or path to) file to open
- *           *ret_bf    - RETURN: new ESL_BUFFER
+ *            *ret_bf   - RETURN: new ESL_BUFFER
  *                        
  * Returns:   <eslOK> on success; <*ret_bf> is new <ESL_BUFFER>.
  *           
  *            <eslENOTFOUND> if <filename> isn't found or isn't readable.
- *           
+ *
  *            On normal errors, a new <*ret_bf> is still returned, in
  *            an unset state, with a user-directed error message in
  *            <*ret_bf->errmsg>.
  *
  * Throws:    <eslEMEM> on allocation failure.
+ *            <eslESYS> if first fread() fails.
  */
 int 
 esl_buffer_OpenFile(const char *filename, ESL_BUFFER **ret_bf)
 {
   ESL_BUFFER *bf = NULL;
-#ifdef _POSIX_VERSION
-  struct stat fileinfo;
-#endif
-  esl_pos_t   filesize = -1;
   int         status;
 
   if ((bf = esl_buffer_Create()) == NULL) { status = eslEMEM; goto ERROR; }
@@ -241,37 +218,25 @@ esl_buffer_OpenFile(const char *filename, ESL_BUFFER **ret_bf)
 
   if ((status = esl_strdup(filename, -1, &(bf->filename))) != eslOK) goto ERROR;
 
-  /* Try to use POSIX fstat() to get file size and optimal read size.
-   * Use filesize to decide whether to slurp, mmap, or read normally. 
-   * If we don't have fstat(), we'll just read normally, and pagesize
-   * will be the Easel default 4096 (set in esl_buffer_Create().)
-   */
-#ifdef _POSIX_VERSION
-  if (fstat(fileno(bf->fp), &fileinfo) == -1) ESL_XEXCEPTION(eslESYS, "fstat() failed");
-  filesize     = fileinfo.st_size;
-  bf->pagesize = fileinfo.st_blksize;
-  if (bf->pagesize < 512)     bf->pagesize = 512;      /* I feel paranoid about st_blksize range not being guaranteed to be sensible */
-  if (bf->pagesize > 4194304) bf->pagesize = 4194304;
-#endif  
+  ESL_ALLOC(bf->mem, sizeof(char) * bf->pagesize);
+  bf->balloc  = bf->pagesize;
+  bf->n       = fread(bf->mem, sizeof(char), bf->pagesize, bf->fp);
+  if (bf->n < bf->pagesize && ferror(bf->fp))
+    ESL_XEXCEPTION(eslESYS, "failed to read first chunk of %s", bf->filename);
 
-  if      (filesize != -1 && filesize <= eslBUFFER_SLURPSIZE)  
-    { if ((status = buffer_init_file_slurped(bf, filesize)) != eslOK) goto ERROR; }
-#ifdef _POSIX_VERSION
-  else if (filesize > eslBUFFER_SLURPSIZE) 
-    { if ((status = buffer_init_file_mmap(bf, filesize))    != eslOK) goto ERROR; }
-#endif
-  else
-    { if ((status = buffer_init_file_basic(bf))             != eslOK) goto ERROR; }
-
+  bf->mode_is = eslBUFFER_FILE;
   *ret_bf = bf;
-  return status;
+  return eslOK;
 
  ERROR:
   if (status != eslENOTFOUND) { esl_buffer_Close(bf); bf = NULL; }
   if (bf) {
     if (bf->fp)       { fclose(bf->fp);     bf->fp       = NULL; }
     if (bf->filename) { free(bf->filename); bf->filename = NULL; }
-    bf->pagesize = eslBUFFER_PAGESIZE;
+    if (bf->mem)      { free(bf->mem);      bf->mem      = NULL; }
+    bf->n       = 0;
+    bf->balloc  = 0;
+    bf->mode_is = eslBUFFER_UNSET;
   }
   *ret_bf = bf;
   return status;
@@ -331,7 +296,7 @@ esl_buffer_OpenFile(const char *filename, ESL_BUFFER **ret_bf)
  *            only happens here on a short initial read. If we do get
  *            a short read, we <pclose()>, get and check the command's
  *            exit status, and return the <ESL_BUFFER> in an
- *            <eslBUFFER_ALLFILE> state with <bf->cmdline> set.
+ *            <eslBUFFER_CMDPIPE> state with <bf->cmdline> set.
  *
  * Args:      filename - file name (or path) to plug into <cmdfmt>; or NULL 
  *                       if <cmdfmt> is complete command already
@@ -390,27 +355,29 @@ esl_buffer_OpenPipe(const char *filename, const char *cmdfmt, ESL_BUFFER **ret_b
    * Sort it out. The trick here is that we don't get the exit status
    * of <cmd> until we pclose(). So (assuming it isn't fread() itself
    * that failed) we take advantage of the fact that we can set the
-   * ESL_BUFFER to a eslBUFFER_ALLFILE state on a short initial read;
+   * ESL_BUFFER to a eslBUFFER_CMDPIPE state on a short initial read;
    * pclose() and check command exit status. 
    * This pretty much relies on what <stderr> from <cmd> looks like;
    * it needs to either be redirected, or short enough to be a short read.
    */   
   if (bf->n < bf->pagesize) 
     {
-      /* Delayed exception throwing. If popen() failed, ferror() may be set too; evaluate what happened to popen() first. */
+      /* Delayed exception throwing. If popen() failed, ferror() may
+       * be set too; evaluate what happened to popen() first.
+       */
       status = (ferror(bf->fp) ? eslESYS : eslOK);
       if (pclose(bf->fp) != 0) {
 	bf->fp = NULL;		/* error block is going to try to pclose() too */
 	ESL_XFAIL(eslFAIL, bf->errmsg, "pipe command '%s' did not succeed", cmd);
       }
-      /* now deal with an fread() error. */
+      /* Now deal with a short fread(): either we got the whole input,
+       * or there was an error.
+       */
       if (status != eslOK) ESL_XEXCEPTION(eslESYS, "fread() failed"); 
       bf->fp      = NULL;
       bf->balloc  = 0;
-      bf->mode_is = eslBUFFER_ALLFILE;
     }
-  else
-    bf->mode_is = eslBUFFER_CMDPIPE;
+  bf->mode_is = eslBUFFER_CMDPIPE;
 
   free(cmd);
   *ret_bf = bf;
@@ -423,8 +390,9 @@ esl_buffer_OpenPipe(const char *filename, const char *cmdfmt, ESL_BUFFER **ret_b
     if (bf->fp)       { pclose(bf->fp);     bf->fp       = NULL; }
     if (bf->filename) { free(bf->filename); bf->filename = NULL; }
     if (bf->cmdline)  { free(bf->cmdline);  bf->cmdline  = NULL; }
-    bf->n      = 0;
-    bf->balloc = 0;
+    bf->n       = 0;
+    bf->balloc  = 0;
+    bf->mode_is = eslBUFFER_UNSET;
   }
   if (cmd) free(cmd);
   *ret_bf = bf;
@@ -540,34 +508,22 @@ esl_buffer_OpenStream(FILE *fp, ESL_BUFFER **ret_bf)
  *
  * Returns:   <eslOK> on success.
  * 
- * Throws:    <eslESYS> on a system call failure such as <munmap()>, <pclose()>, or <fclose()>.
- *
- * Note:      error handling here departs from usual idiom, because we try to tolerate errors
- *            and continue free'ing resources; only at the end do we return a failure code, if
- *            something went awry.
+ * Throws:    <eslESYS> on a system call failure such as <pclose()> or <fclose()>.
  */
 int
 esl_buffer_Close(ESL_BUFFER *bf)
 {
   if (bf) 
     {
-      if (bf->mem) 
-	{
-	  switch (bf->mode_is) {
-	  case eslBUFFER_MMAP:   if (munmap(bf->mem, bf->n) == -1) ESL_EXCEPTION(eslESYS, "munmap() failed"); break;
-	  case eslBUFFER_STRING: break; /* caller provided and remains responsible for an input memory buffer */
-	  default:               free(bf->mem);
-	  }
-	}	
+      if (bf->mem && bf->mode_is != eslBUFFER_STRING)
+        free(bf->mem);
 
-      if (bf->fp)
-	{
-	  switch (bf->mode_is) {
-	  case eslBUFFER_CMDPIPE: if (pclose(bf->fp) == -1) ESL_EXCEPTION(eslESYS, "pclose() failed"); break;
-	  case eslBUFFER_STREAM:  break; /* caller provided and remains responsible for an open stream */
-	  default:                if (fclose(bf->fp) == -1) ESL_EXCEPTION(eslESYS, "fclose() failed"); break;
-	  }
-	}
+      if (bf->fp) {
+        if (bf->mode_is == eslBUFFER_CMDPIPE)
+          { if (pclose(bf->fp) == -1) ESL_EXCEPTION(eslESYS, "pclose() failed"); }
+        if (bf->mode_is == eslBUFFER_FILE)
+          { if (fclose(bf->fp) == -1) ESL_EXCEPTION(eslESYS, "fclose() failed"); }
+      }
 
       if (bf->filename) free(bf->filename);
       if (bf->cmdline)  free(bf->cmdline);
@@ -605,8 +561,8 @@ esl_buffer_GetOffset(const ESL_BUFFER *bf)
  *            <offset> in the input. Load new data into the buffer if
  *            necessary.
  * 
- *            In modes where <bf->mem> contains the whole input
- *            (ALLFILE, MMAP, STRING), this always works.
+ *            If <bf->mem> contains the whole input (STRING mode),
+ *            this always works.
  *             
  *            In modes where we're reading a
  *            nonrewindable/nonpositionable stream (STREAM, CMDPIPE),
@@ -644,12 +600,10 @@ esl_buffer_SetOffset(ESL_BUFFER *bf, esl_pos_t offset)
 {
   int status;
 
-  /* Case 1. We have the entire file in bf->mem (or an mmap of it);
+  /* Case 1. We have the entire input in bf->mem.
    *         Then this is trivial; we just set bf->pos.
    */
-  if (bf->mode_is == eslBUFFER_ALLFILE ||
-      bf->mode_is == eslBUFFER_MMAP    || 
-      bf->mode_is == eslBUFFER_STRING)
+  if (bf->mode_is == eslBUFFER_STRING)
     {
       bf->baseoffset = 0;  	/* (redundant: just to assure you that state is correctly set) */
       bf->pos        = offset;
@@ -712,7 +666,6 @@ esl_buffer_SetOffset(ESL_BUFFER *bf, esl_pos_t offset)
 	  if (status != eslEOF && status != eslOK) return status;
 	}
     }
-      
   else ESL_EXCEPTION(eslEINCONCEIVABLE, "attempting to manipulate an uninitialized buffer");
 
   return eslOK;
@@ -766,6 +719,7 @@ int
 esl_buffer_SetAnchor(ESL_BUFFER *bf, esl_pos_t offset)
 {
   if (! bf->fp) return eslOK;	/* without an open stream, no-op */
+
   if (offset < bf->baseoffset || offset > bf->baseoffset + bf->n)
     ESL_EXCEPTION(eslEINVAL, "can't set an anchor outside current buffer");
 
@@ -1593,100 +1547,6 @@ esl_buffer_Read(ESL_BUFFER *bf, size_t nbytes, void *p)
  * 7. Private (static) functions
  *****************************************************************/
 
-/* buffer_init_file_mmap()
- * SRE, Sun Jan 23 19:02:34 2011 [UA975 IAD->SFO]
- * 
- * On entry, we've already opened the file;
- *   bf->fp       = open stream for reading
- *   bf->filename = name of the file
- *
- * On success, returns eslOK, and *ret_bf has:
- *  bf->mem       mmap'ed file
- *  bf->n         size of the entire file, in bytes
- *  bf->mode_is   eslBUFFER_MMAP
- * 
- * On failure, returns error code, and *ret_bf has:
- *  bf->errmsg    helpful error message
- *  (all other fields at creation defaults)
- *  
- * On exception, returns error code, and *ret_bf
- * is left with all fields at creation defaults. 
- */
-static int
-buffer_init_file_mmap(ESL_BUFFER *bf, esl_pos_t filesize)
-{
-  int          status;
-  /*    mmap(addr, len,          prot,      flags,       fd,             offset */
-  bf->mem = mmap(0,    filesize, PROT_READ, MAP_PRIVATE, fileno(bf->fp), 0);
-  if (bf->mem == MAP_FAILED) ESL_XEXCEPTION(eslESYS, "mmap()");
-
-  bf->n       = filesize;
-  bf->mode_is = eslBUFFER_MMAP;
-
-  /* open fp no longer needed - close it. */
-  fclose(bf->fp);
-  bf->fp = NULL;
-  return eslOK;
-
- ERROR:
-  if (bf->mem != MAP_FAILED) munmap(bf->mem, bf->n); 
-  bf->mem     = NULL; 
-  bf->n       = 0;
-  bf->mode_is = eslBUFFER_UNSET;
-  return status;
-}
-
-int
-buffer_init_file_slurped(ESL_BUFFER *bf, esl_pos_t filesize)
-{
-  int status;
-
-  if (filesize > 0) 
-    {
-      ESL_ALLOC(bf->mem, sizeof(char) * filesize);
-      bf->balloc = filesize;
-
-      bf->n = fread(bf->mem, sizeof(char), filesize, bf->fp);
-      if (bf->n < filesize)
-	ESL_XEXCEPTION(eslESYS, "failed to slurp %s\n", bf->filename);
-    }
-  else /* empty file, NULL buffer, 0 length */
-    {
-      bf->mem    = NULL;
-      bf->balloc = 0;
-      bf->n      = 0;
-    }
-
-  bf->mode_is = eslBUFFER_ALLFILE;
-  fclose(bf->fp);   /* open fp no longer needed - close it. */
-  bf->fp = NULL;
-  return eslOK;
-
- ERROR:
-  if (bf->mem) { free(bf->mem); bf->mem = NULL; }
-  return status;
-}
-
-int
-buffer_init_file_basic(ESL_BUFFER *bf)
-{
-  int status;
-
-  ESL_ALLOC(bf->mem, sizeof(char) * bf->pagesize);
-  bf->balloc  = bf->pagesize;
-
-  bf->n       = fread(bf->mem, sizeof(char), bf->pagesize, bf->fp);
-  if (bf->n < bf->pagesize && ferror(bf->fp))
-    ESL_XEXCEPTION(eslESYS, "failed to read first chunk of %s", bf->filename);
-
-  bf->mode_is = eslBUFFER_FILE;
-  return eslOK;
-
- ERROR:
-  if (bf->mem)  { free(bf->mem); bf->mem = NULL; }
-  return status;
-}
-
 /* buffer_refill()      
  * For current buffer position bf->pos, try to assure that
  * we have at least <bf->pagesize> bytes loaded in <bf->mem> to parse.
@@ -1747,8 +1607,9 @@ buffer_refill(ESL_BUFFER *bf, esl_pos_t nmin)
 
   if (bf->n + bf->pagesize > bf->balloc)
     {
-      ESL_REALLOC(bf->mem, sizeof(char) * (bf->n + bf->pagesize));
-      bf->balloc = bf->n + bf->pagesize;
+      esl_pos_t newsize = ESL_MAX(bf->n + bf->pagesize, bf->n * 2);
+      ESL_REALLOC(bf->mem, sizeof(char) * newsize);
+      bf->balloc = newsize;
     }
 
   nread = fread(bf->mem+bf->n, sizeof(char), bf->pagesize, bf->fp);
@@ -1930,13 +1791,12 @@ buffer_counttok(ESL_BUFFER *bf, const char *sep, esl_pos_t *ret_nc)
 #ifdef eslBUFFER_BENCHMARK
 
 /* Each benchmark function takes the same args:
- *   benchmark_*(infile, bufsize, pagesize, filesize, &magic)
+ *   benchmark_*(infile, bufsize, &magic)
  *
- * and runs one kind of file input strategy. Benchmarks that don't use
- * the <bufsize>, <pagesize>, or <filesize> args just ignore them.
- *    bufsize:  size of an fread() or read() input buffer
- *    pagesize: size of a memory page, for <magic> touches
- *    filesize: size of <infile>, total
+ * and runs one kind of file input strategy.
+ *
+ * <bufsize> is the size of an fread(), read(), or fgets() input
+ * buffer.
  * 
  * The main() runs each one in turn and times them. The returned
  * <*magic> is just a dummy calculation that uses the input,
@@ -1945,13 +1805,6 @@ buffer_counttok(ESL_BUFFER *bf, const char *sep, esl_pos_t *ret_nc)
 #include <esl_config.h>
 
 #include <stdio.h>
-#ifdef HAVE_UNISTD_H
-#include <unistd.h>
-#endif
-#ifdef _POSIX_VERSION   // Entire benchmark code requires POSIX. At the end, an #else provides a fallback main() that just issues a warning.
-#include <fcntl.h>
-#include <sys/mman.h>   // mmap() and friends
-#include <sys/stat.h>
 
 #include "easel.h"
 #include "esl_buffer.h"
@@ -1962,17 +1815,14 @@ static ESL_OPTIONS options[] = {
   /* name                      type   default  env  range togs  reqs  incomp       help                                             docgrp */
   { "-h",              eslARG_NONE,    FALSE, NULL, NULL, NULL, NULL, NULL, "show help and usage",                                        0},
   { "-w",              eslARG_NONE,    FALSE, NULL, NULL, NULL, NULL, NULL, "do warm timings, not cold (assumes <infile> fits in cache)", 0},
-  { "--with-oneread",  eslARG_NONE,    FALSE, NULL, NULL, NULL, NULL, NULL, "run single slurp times too (assumes <infile> fits in RAM)",  0},
   { 0,0,0,0,0,0,0,0,0,0},
 };
 static char usage[]  = "[-options] <infile>";
 static char banner[] = "benchmark driver for buffer module";
 
 static void
-benchmark_fread(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
+benchmark_fread(const char *filename, int64_t bufsize, uint64_t *ret_magic)
 {
-  ESL_UNUSED(pagesize);
-  ESL_UNUSED(filesize);
   FILE     *fp    = NULL;
   char     *buf   = NULL;
   uint64_t  magic = 0;
@@ -1991,33 +1841,8 @@ benchmark_fread(const char *filename, int64_t bufsize, int64_t pagesize, int64_t
 }
 
 static void
-benchmark_mmap(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
+benchmark_buffer_raw(const char *filename, int64_t bufsize, uint64_t *ret_magic)
 {
-  ESL_UNUSED(bufsize);
-  char     *buf      = NULL;
-  int       prot     = PROT_READ;
-  int       flags    = MAP_FILE | MAP_PRIVATE;
-  int       fd       = -1;
-  off_t     offset   = 0;
-  uint64_t  magic    = 0;
-  int64_t   pos;
-
-  if ((fd = open(filename, O_RDONLY))                              < 0)          esl_fatal("open failed");
-  if ((buf = (char *) mmap(0, filesize, prot, flags, fd, offset)) == MAP_FAILED) esl_fatal("mmap failed");
-  close(fd);
-
-  for (pos = 0; pos < filesize; pos += pagesize)
-    magic += buf[pos];
-
-  munmap(buf, filesize);
-  *ret_magic = magic;
-}
-
-static void
-benchmark_buffer_raw(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
-{
-  ESL_UNUSED(bufsize);
-  ESL_UNUSED(filesize);
   ESL_BUFFER *bf    = NULL;
   uint64_t    magic = 0;    
   char       *p;
@@ -2027,7 +1852,7 @@ benchmark_buffer_raw(const char *filename, int64_t bufsize, int64_t pagesize, in
   esl_buffer_OpenFile(filename, &bf);
   while (esl_buffer_Get(bf, &p, &nc) == eslOK)
     {
-      for (pos = 0; pos < nc; pos += pagesize) magic += p[pos];
+      for (pos = 0; pos < nc; pos += bufsize) magic += p[pos];
       esl_buffer_Set(bf, p, nc);
     }
   esl_buffer_Close(bf);
@@ -2035,10 +1860,8 @@ benchmark_buffer_raw(const char *filename, int64_t bufsize, int64_t pagesize, in
 }
 
 static void
-benchmark_buffer_stream_raw(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
+benchmark_buffer_stream_raw(const char *filename, int64_t bufsize, uint64_t *ret_magic)
 {
-  ESL_UNUSED(bufsize);
-  ESL_UNUSED(filesize);
   FILE       *fp    = fopen(filename, "rb");
   ESL_BUFFER *bf    = NULL;
   uint64_t    magic = 0;
@@ -2049,7 +1872,7 @@ benchmark_buffer_stream_raw(const char *filename, int64_t bufsize, int64_t pages
   esl_buffer_OpenStream(fp, &bf);
   while (esl_buffer_Get(bf, &p, &nc) == eslOK)
     {
-      for (pos = 0; pos < nc; pos += pagesize) magic += p[pos];
+      for (pos = 0; pos < nc; pos += bufsize) magic += p[pos];
       esl_buffer_Set(bf, p, nc);
     }
   esl_buffer_Close(bf);
@@ -2057,78 +1880,49 @@ benchmark_buffer_stream_raw(const char *filename, int64_t bufsize, int64_t pages
 }
 
 static void
-benchmark_one_fread(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
+benchmark_buffer_lines(const char *filename, int64_t bufsize, uint64_t *ret_magic)
 {
-  ESL_UNUSED(bufsize);
-  FILE     *fp    = NULL;
-  char     *buf   = NULL;
-  uint64_t  magic = 0;
-  int64_t   n;
-  int64_t   pos;
-
-  if ((fp  = fopen(filename, "rb"))       == NULL)     esl_fatal("fopen failed");
-  if ((buf = malloc(filesize))            == NULL)     esl_fatal("malloc failed");
-  if ((n   = fread(buf, 1, filesize, fp)) != filesize) esl_fatal("bad fread()");
-  fclose(fp);
-  
-  for (pos = 0; pos < filesize; pos += pagesize)
-    magic += buf[pos];
-
-  free(buf);
-  *ret_magic = magic;
-}
-
-static void
-benchmark_buffer_lines(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
-{
-  ESL_UNUSED(bufsize);
-  ESL_UNUSED(pagesize);
-  ESL_UNUSED(filesize);
   ESL_BUFFER *bf    = NULL;
   uint64_t    magic = 0;      
   char       *p;
+  esl_pos_t   pos;
   esl_pos_t   nc;
 
   esl_buffer_OpenFile(filename, &bf);
   while (esl_buffer_GetLine(bf, &p, &nc) == eslOK)
-    magic += p[0];
+    for (pos = 0; pos < nc; pos += bufsize) magic += p[0];
   esl_buffer_Close(bf);
   *ret_magic = magic;
 }
 
 static void
-benchmark_buffer_stream_lines(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
+benchmark_buffer_stream_lines(const char *filename, int64_t bufsize, uint64_t *ret_magic)
 {
-  ESL_UNUSED(bufsize);
-  ESL_UNUSED(pagesize);
-  ESL_UNUSED(filesize);
   FILE       *fp    = fopen(filename, "rb");
   ESL_BUFFER *bf    = NULL;
   uint64_t    magic = 0;
   char       *p;
+  esl_pos_t   pos;
   esl_pos_t   nc;
 
   esl_buffer_OpenStream(fp, &bf);
   while (esl_buffer_GetLine(bf, &p, &nc) == eslOK)
-    magic += p[0];
+    for (pos = 0; pos < nc; pos += bufsize) magic += p[0];
   esl_buffer_Close(bf);
   *ret_magic = magic;
 }
 
 static void
-benchmark_fgets(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
+benchmark_fgets(const char *filename, int64_t bufsize, uint64_t *ret_magic)
 {
-  ESL_UNUSED(bufsize);
-  ESL_UNUSED(pagesize);
-  ESL_UNUSED(filesize);
   FILE     *fp    = NULL;
   char     *buf   = NULL;
   uint64_t  magic = 0;
 
   if ((fp  = fopen(filename, "rb")) == NULL) esl_fatal("fopen failed");
-  if ((buf = malloc(4096))          == NULL) esl_fatal("malloc failed");  // sets arbitrary max line length of 4096. Pfam-A.full exceeds this, but we're just timing.
+  if ((buf = malloc(bufsize))       == NULL) esl_fatal("malloc failed");  // sets arbitrary max line length of 4096. Pfam-A.full exceeds this, but we're just timing.
   
-  while (fgets(buf, 4096, fp) != NULL)
+  while (fgets(buf, bufsize, fp) != NULL)
     magic += buf[0];
 
   fclose(fp);
@@ -2137,20 +1931,18 @@ benchmark_fgets(const char *filename, int64_t bufsize, int64_t pagesize, int64_t
 }
 
 static void
-benchmark_esl_fgets(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
+benchmark_esl_fgets(const char *filename, int64_t bufsize, uint64_t *ret_magic)
 {
-  ESL_UNUSED(bufsize);
-  ESL_UNUSED(pagesize);
-  ESL_UNUSED(filesize);
   FILE     *fp  = NULL;
   char     *buf = NULL;
   int       n   = 0;
+  int       pos;
   uint64_t  magic = 0;
 
   if ((fp = fopen(filename, "rb")) == NULL) esl_fatal("fopen failed");
 
   while (esl_fgets(&buf, &n, fp) == eslOK)
-    magic += buf[0];
+    for (pos = 0; pos < n; pos += bufsize) magic += buf[0];
 
   fclose(fp);
   free(buf);
@@ -2158,11 +1950,8 @@ benchmark_esl_fgets(const char *filename, int64_t bufsize, int64_t pagesize, int
 }
 
 static void
-benchmark_strtok(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
+benchmark_strtok(const char *filename, int64_t bufsize, uint64_t *ret_magic)
 {
-  ESL_UNUSED(bufsize);
-  ESL_UNUSED(pagesize);
-  ESL_UNUSED(filesize);
   FILE     *fp    = NULL;
   char     *buf   = NULL;
   char     *tok   = NULL;
@@ -2170,9 +1959,9 @@ benchmark_strtok(const char *filename, int64_t bufsize, int64_t pagesize, int64_
   char     *p;
 
   if ((fp  = fopen(filename, "rb")) == NULL) esl_fatal("fopen failed");
-  if ((buf = malloc(4096))          == NULL) esl_fatal("malloc failed");  // sets arbitrary max line length of 4096. Pfam-A.full exceeds this, but we're just timing.
+  if ((buf = malloc(bufsize))       == NULL) esl_fatal("malloc failed");  // sets arbitrary max line length of 4096. Pfam-A.full exceeds this, but we're just timing.
 
-  while (fgets(buf, 4096, fp) != NULL)
+  while (fgets(buf, bufsize, fp) != NULL)
     {
       p = buf;
       do {
@@ -2187,11 +1976,9 @@ benchmark_strtok(const char *filename, int64_t bufsize, int64_t pagesize, int64_
 }
 
 static void
-benchmark_buffer_tokens(const char *filename, int64_t bufsize, int64_t pagesize, int64_t filesize, uint64_t *ret_magic)
+benchmark_buffer_tokens(const char *filename, int64_t bufsize, uint64_t *ret_magic)
 {
   ESL_UNUSED(bufsize);
-  ESL_UNUSED(pagesize);
-  ESL_UNUSED(filesize);
   FILE       *fp    = fopen(filename, "rb");
   ESL_BUFFER *bf    = NULL;
   char        sep[] = " \t\r\n";
@@ -2213,54 +2000,38 @@ main(int argc, char **argv)
   ESL_STOPWATCH  *w           = esl_stopwatch_Create();
   char           *infile      = esl_opt_GetArg(go, 1);
   int             do_warmup   = esl_opt_GetBoolean(go, "-w");
-  int             do_slurps   = esl_opt_GetBoolean(go, "--with-oneread");
+  int64_t         bufsize     = eslBUFFER_PAGESIZE;
   uint64_t        tot_magic   = 0;  // "magic" is used throughout to do just enough on the input to keep the optimizer from optimizing out the reads
-  int64_t          bufsize     = 65536;
-  int64_t          pagesize;
-  int64_t          filesize;
-  struct stat     fstats;
   uint64_t        magic;
   int             i;
+
   static const struct {
-    void (*f)(const char *, int64_t, int64_t, int64_t, uint64_t *);
+    void (*f)(const char *, int64_t, uint64_t *);
     const char *mesg;
-    int is_slurped;
   } benchmarks[] = {
-    { benchmark_fread,               "fread():                         ", FALSE },
-    { benchmark_mmap,                "mmap():                          ", FALSE },
-    { benchmark_buffer_raw,          "ESL_BUFFER (OpenFile, raw):      ", FALSE },
-    { benchmark_buffer_stream_raw,   "ESL_BUFFER (OpenStream, raw):    ", FALSE },
-    { benchmark_one_fread,           "one fread():                     ", TRUE  },
-    { benchmark_buffer_lines,        "ESL_BUFFER (OpenFile, lines):    ", FALSE },
-    { benchmark_buffer_stream_lines, "ESL_BUFFER (OpenStream, lines):  ", FALSE },
-    { benchmark_fgets,               "fgets():                         ", FALSE },
-    { benchmark_esl_fgets,           "esl_fgets():                     ", FALSE },
-    { benchmark_strtok,              "strtok():                        ", FALSE },
-    { benchmark_buffer_tokens,       "ESL_BUFFER (OpenStream, tokens): ", FALSE },
+    { benchmark_fread,               "fread():                         " },
+    { benchmark_buffer_raw,          "ESL_BUFFER (OpenFile, raw):      " },
+    { benchmark_buffer_stream_raw,   "ESL_BUFFER (OpenStream, raw):    " },
+    { benchmark_buffer_lines,        "ESL_BUFFER (OpenFile, lines):    " },
+    { benchmark_buffer_stream_lines, "ESL_BUFFER (OpenStream, lines):  " },
+    { benchmark_fgets,               "fgets():                         " },
+    { benchmark_esl_fgets,           "esl_fgets():                     " },
+    { benchmark_strtok,              "strtok():                        " },
+    { benchmark_buffer_tokens,       "ESL_BUFFER (OpenStream, tokens): " },
   };
   int nbenchmarks = sizeof(benchmarks) / sizeof(benchmarks[0]);
 
-  if (stat(infile, &fstats) < 0) esl_fatal("couldn't stat() %s: file not found or not readable", infile);
-  filesize = fstats.st_size;
-#ifdef HAVE_SYSCONF
-  pagesize = sysconf(_SC_PAGESIZE);
-#else
-  pagesize = 4096;
-#endif  
-
-  if (do_warmup) benchmark_fread(infile, bufsize, pagesize, filesize, &magic);
+  if (do_warmup) benchmark_fread(infile, bufsize, &magic);
 
   for (i = 0; i < nbenchmarks; i++)
     {
-      if (! do_slurps && benchmarks[i].is_slurped) continue;
-
       if (! do_warmup) {
         if (esl_file_FlushCache(infile) != eslOK) esl_fatal("can't flush cache on this system; use -w");
       }
 
       esl_stopwatch_Start(w);
 
-      benchmarks[i].f(infile, bufsize, pagesize, filesize, &magic);
+      benchmarks[i].f(infile, bufsize, &magic);
 
       esl_stopwatch_Stop(w);
       esl_stopwatch_Display(stdout, w, benchmarks[i].mesg);
@@ -2273,9 +2044,6 @@ main(int argc, char **argv)
   esl_getopts_Destroy(go);
   return 0;
 }
-#else
-int main(void) { esl_fatal("esl_buffer_benchmark requires POSIX"); }
-#endif // _POSIX_VERSION 
 #endif // eslBUFFER_BENCHMARK
 /*----------------- end, benchmark driver -----------------------*/
 
@@ -2290,50 +2058,6 @@ int main(void) { esl_fatal("esl_buffer_benchmark requires POSIX"); }
 
 #include "esl_random.h"
 #include <ctype.h>
-
-/* A variant of esl_buffer_OpenFile() that lets us specify
- * whether we want to slurp, mmap, or basic, using
- * eslBUFFER_ALLFILE, eslBUFFER_MMAP, eslBUFFER_FILE flags.
- * We use this to force code coverage of the different
- * buffer_init_file_*() functions.
- * For example, the default unit test driver generates a 
- * test file of ~3 MB, which is always slurped and never 
- * mmap()'ed; if we want to test mmap() we have to force it.
- */
-static int
-buffer_OpenFileAs(const char *filename, enum esl_buffer_mode_e mode_is, ESL_BUFFER **ret_bf)
-{
-  char        msg[] = "buffer_OpenFileAs() failed";
-  ESL_BUFFER *bf    = NULL;
-#ifdef _POSIX_VERSION
-  struct stat fileinfo;
-#endif
-  esl_pos_t   filesize = -1;
-
-  if ((bf = esl_buffer_Create())                 == NULL)  esl_fatal(msg);
-  if ((bf->fp = fopen(filename, "rb"))           == NULL)  esl_fatal(msg);
-  if (esl_strdup(filename, -1, &(bf->filename))  != eslOK) esl_fatal(msg);
-
-#ifdef _POSIX_VERSION
-  if (fstat(fileno(bf->fp), &fileinfo)           == -1)    esl_fatal(msg);
-  filesize     = fileinfo.st_size;
-  bf->pagesize = fileinfo.st_blksize;
-  if (bf->pagesize < 512)     bf->pagesize = 512;     
-  if (bf->pagesize > 4194304) bf->pagesize = 4194304;
-#endif  
-
-  switch (mode_is) {
-  case eslBUFFER_ALLFILE: if (buffer_init_file_slurped(bf, filesize) != eslOK) esl_fatal(msg); break;
-  case eslBUFFER_MMAP:    if (buffer_init_file_mmap   (bf, filesize) != eslOK) esl_fatal(msg); break;
-  case eslBUFFER_FILE:    if (buffer_init_file_basic  (bf)           != eslOK) esl_fatal(msg); break;
-  default:                                                                     esl_fatal(msg);                
-  }
-  *ret_bf = bf;
-  return eslOK;
-}
-
-
-
 
 /* Test lines:
  *   long:  \s{0,1}[<line#> _{0,5000} <line#>]\s{0,1}\r?\n  (line length > pagesize)
@@ -2463,8 +2187,7 @@ utest_SetOffset(const char *tmpfile, int nlines_expected)
   /* Now we're going to walk through SetOffset()'s various cases;
    *  we'll also exercise Open() while we're at it.
    */
-  /* Test 1. We have the entire file in bf->mem and SetOffset() is trivial.
-   *         Since a file is either slurped or mmap'ed, this is what we expect.
+  /* Test 1. Test re-positioning in a file.
    */
   if ( esl_buffer_Open(tmpfile, NULL, &bf)   != eslOK) esl_fatal(msg);
   if ( esl_buffer_SetOffset(bf, testoffset2) != eslOK) esl_fatal(msg);
@@ -2518,7 +2241,7 @@ utest_SetOffset(const char *tmpfile, int nlines_expected)
    *         can only happen on a eslBUFFER_FILE opened in basic mode.
    */
 #ifdef _POSIX_VERSION
-  if (buffer_OpenFileAs(tmpfile, eslBUFFER_FILE, &bf) != eslOK) esl_fatal(msg);
+  if (esl_buffer_OpenFile(tmpfile, &bf)     != eslOK) esl_fatal(msg);
   if (esl_buffer_SetOffset(bf, testoffset2) != eslOK) esl_fatal(msg);
   if (esl_buffer_GetLine(bf, &p, &n)        != eslOK) esl_fatal(msg);
   utest_compare_line(p, n, testline2);
@@ -3011,27 +2734,24 @@ main(int argc, char **argv)
 
   utest_halfnewline();
 
-  nbuftypes  = 7;
+  nbuftypes  = 4;
   ntesttypes = 9;
   for (bufidx = 0; bufidx < nbuftypes; bufidx++)
     for (testidx = 0; testidx < ntesttypes; testidx++)
       {
 	switch (bufidx) {
-	case 0:  if (esl_buffer_OpenFile  (tmpfile,                    &bf) != eslOK) esl_fatal(msg);  break;
-	case 1:  if (    buffer_OpenFileAs(tmpfile, eslBUFFER_ALLFILE, &bf) != eslOK) esl_fatal(msg);  break;
-	case 2:  if (    buffer_OpenFileAs(tmpfile, eslBUFFER_MMAP,    &bf) != eslOK) esl_fatal(msg);  break;
-	case 3:  if (    buffer_OpenFileAs(tmpfile, eslBUFFER_FILE,    &bf) != eslOK) esl_fatal(msg);  break;
-	case 4: 
+	case 0:  if (esl_buffer_OpenFile(tmpfile,                    &bf) != eslOK) esl_fatal(msg);  break;
+	case 1: 
 	  if ((fp = fopen(tmpfile, "rb"))    == NULL)  esl_fatal(msg);
 	  if (esl_buffer_OpenStream(fp, &bf) != eslOK) esl_fatal(msg);
 	  break;
-	case 5:
+	case 2:
 	  if (esl_buffer_OpenPipe(tmpfile, cmdfmt, &bf) != eslOK) esl_fatal(msg);
 	  break;
-	case 6:
+	case 3:
 	  if (esl_buffer_OpenFile(tmpfile, &bftmp) != eslOK) esl_fatal(msg);
 	  if (esl_buffer_SetAnchor(bftmp, 0)       != eslOK) esl_fatal(msg);
-	  while ( (status = esl_buffer_GetLine(bftmp, NULL, NULL)) == eslOK); /*empty loop, do nothing*/
+	  while ( (status = esl_buffer_GetLine(bftmp, NULL, NULL)) == eslOK); /* empty loop, do nothing*/
 	  if (status != eslEOF) esl_fatal(msg);
 	  /* now bftmp->mem is a slurped file */
 	  if (esl_buffer_OpenMem(bftmp->mem, bftmp->n, &bf) != eslOK) esl_fatal(msg);

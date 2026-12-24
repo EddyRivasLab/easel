@@ -43,9 +43,7 @@ esl_cmd_aindex(const char *topcmd, const ESL_SUBCMD *sub, int argc, char **argv)
   if ( (status  = esl_msafile_Open(NULL, msafile, NULL, infmt, NULL, &afp)) != eslOK)
     esl_msafile_OpenFailure(afp, status);
 
-  if (afp->bf->mode_is != eslBUFFER_FILE &&
-      afp->bf->mode_is != eslBUFFER_ALLFILE &&
-      afp->bf->mode_is != eslBUFFER_MMAP)
+  if (afp->bf->mode_is != eslBUFFER_FILE)
     esl_fatal("<msafile> must be a regular file to be SSI indexed");
 
   esl_sprintf(&ssifile, "%s.ssi", afp->bf->filename);

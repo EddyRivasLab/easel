@@ -61,9 +61,7 @@ esl_cmd_afetchn(const char *topcmd, const ESL_SUBCMD *sub, int argc, char **argv
 
   /* Open optional SSI index, if input is seekable and SSI index exists
    */
-  if (afp->bf->mode_is == eslBUFFER_FILE    ||
-      afp->bf->mode_is == eslBUFFER_ALLFILE ||
-      afp->bf->mode_is == eslBUFFER_MMAP)
+  if (afp->bf->mode_is == eslBUFFER_FILE)
     {
       char *ssifile = NULL;
       esl_sprintf(&ssifile, "%s.ssi", afp->bf->filename);

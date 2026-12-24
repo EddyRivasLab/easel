@@ -296,9 +296,7 @@ esl_msafile_OpenFailure(ESL_MSAFILE *afp, int status)
     switch (afp->bf->mode_is) {
     case eslBUFFER_STREAM:   fprintf(stderr, "   while reading from an input stream (not a file)\n");   break;
     case eslBUFFER_CMDPIPE:  fprintf(stderr, "   while reading through a pipe (not a file)\n");         break;
-    case eslBUFFER_FILE:     
-    case eslBUFFER_ALLFILE:
-    case eslBUFFER_MMAP:     fprintf(stderr, "   while reading file %s\n", afp->bf->filename);          break;
+    case eslBUFFER_FILE:     fprintf(stderr, "   while reading file %s\n", afp->bf->filename);          break;
     case eslBUFFER_STRING:   fprintf(stderr, "   while reading from a provided string (not a file)\n"); break;
     default:                 break; 
     }
@@ -1067,9 +1065,7 @@ esl_msafile_ReadFailure(ESL_MSAFILE *afp, int status)
   switch (afp->bf->mode_is) {
   case eslBUFFER_STREAM:   fprintf(stderr, "   while reading %s from an input stream (not a file)\n", esl_msafile_DecodeFormat(afp->format));   break;
   case eslBUFFER_CMDPIPE:  fprintf(stderr, "   while reading %s through a pipe (not a file)\n",       esl_msafile_DecodeFormat(afp->format));   break;
-  case eslBUFFER_FILE:     
-  case eslBUFFER_ALLFILE:
-  case eslBUFFER_MMAP:     fprintf(stderr, "   while reading %s file %s\n", esl_msafile_DecodeFormat(afp->format), afp->bf->filename);          break;
+  case eslBUFFER_FILE:     fprintf(stderr, "   while reading %s file %s\n", esl_msafile_DecodeFormat(afp->format), afp->bf->filename);          break;
   case eslBUFFER_STRING:   fprintf(stderr, "   while reading %s from a provided string (not a file)\n", esl_msafile_DecodeFormat(afp->format)); break;
   default:                 break; 
   }

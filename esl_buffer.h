@@ -6,17 +6,14 @@
 
 #include <stdio.h>
 
-#define eslBUFFER_PAGESIZE      4096    /* default for b->pagesize                       */
-#define eslBUFFER_SLURPSIZE  4194304	/* switchover from slurping whole file to mmap() */
+#define eslBUFFER_PAGESIZE 65536    // 64KB default for fread() buffer size
 
 enum esl_buffer_mode_e {
   eslBUFFER_UNSET   = 0,
   eslBUFFER_STREAM  = 1,  /* chunk in mem[0..n-1] = input[baseoffset..baseoffset-n-1];  balloc>0; offset>=0; fp open  */
   eslBUFFER_CMDPIPE = 2,  /* chunk in mem[0..n-1] = input[baseoffset..baseoffset-n-1];  balloc>0; offset>=0; fp open  */
   eslBUFFER_FILE    = 3,  /* chunk in mem[0..n-1] = input[baseoffset..baseoffset-n-1];  balloc>0; offset>=0; fp open  */
-  eslBUFFER_ALLFILE = 4,  /* whole file in mem[0..n-1];  balloc=0; offset=0;  fp=NULL  */
-  eslBUFFER_MMAP    = 5,  /* whole file in mem[0..n-1];  balloc=0; offset=0;  fp=NULL  */
-  eslBUFFER_STRING  = 6   /* whole str in mem[0..n-1];   balloc=0; offset=0;  fp=NULL  */
+  eslBUFFER_STRING  = 4,  /* whole str in mem[0..n-1];   balloc=0; offset=0;  fp=NULL  */
 };
 
 typedef struct {

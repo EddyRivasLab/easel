@@ -58,8 +58,7 @@ esl_cmd_alistat(const char *topcmd, const ESL_SUBCMD *sub, int argc, char **argv
   if (( status = esl_msafile_Open(&abc, msafile, /*env=*/NULL, fmt, /*fmtd=*/NULL, &afp)) != eslOK)
     esl_msafile_OpenFailure(afp, status);
 
-  if (with_recsize &&
-      (afp->bf->mode_is != eslBUFFER_FILE && afp->bf->mode_is != eslBUFFER_ALLFILE && afp->bf->mode_is != eslBUFFER_MMAP))
+  if (with_recsize && afp->bf->mode_is != eslBUFFER_FILE)
     esl_fatal("--recsize requires that <msafile> is an actual file, not a stdin or gunzip stream"); 
 
   if (esl_opt_GetBoolean(go, "-1")) alistat_oneline(msafile, afp, with_header, with_recsize);

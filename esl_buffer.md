@@ -309,28 +309,30 @@ be in a well-defined state. Specifically:
 
 ### state in different input type modes
 
-There are six types ("modes") of inputs:
+There are four types ("modes") of inputs:
 
 | Mode | Description |
 |---|---|
-| `eslBUFFER_STDIN`   | Standard input.                          |
+| `eslBUFFER_STREAM`   | Standard input.                          |
 | `eslBUFFER_CMDPIPE` | Output piped from a command.             |
 | `eslBUFFER_FILE`    | A `FILE` being streamed.                 |
-| `eslBUFFER_ALLFILE` | A file entirely slurped into RAM.        |
-| `eslBUFFER_MMAP`    | A file that's memory mapped (`mmap()`).  |
 | `eslBUFFER_STRING`  | A string or memory.                      |
 
 The main difference between modes is whether the input is being read
 into the buffer's memory in chunks, or whether the buffer's memory
 effectively contains the entire input:
 
-|              | `STDIN, CMDPIPE, FILE` | `ALLFILE, MMAP, STRING` |
+|              | `STDIN, CMDPIPE, FILE` | `STRING` |
 |---|---|---|
 | `mem`        | input chunk: `mem[0..n-1]` is `input[baseoffset..baseoffset+n-1]` | entire input: `mem[0..n-1]` is `input[0..n-1]` |
 | `n`          | current chunk size | entire input size (exclusive of `\0` on a `STRING`) |
 | `balloc`     | $>0$; `mem` is reallocatable | 0; `mem` is not reallocated |
 | `fp`         | open; `feof(fp) = TRUE` near EOF | `NULL` |
 | `baseoffset` | offset of byte `mem[0]` in input | 0 |
+
+(For `CMDPIPE`, `fp` is `NULL` and `balloc` is 0 in the special case
+where the entire input was successfully read in a single `fread()` -
+essentially like `STRING` mode.)
 
 ### behavior at end-of-input ("end-of-file", EOF)
 
