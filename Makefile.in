@@ -397,7 +397,9 @@ BENCHMARKS =\
 	esl_keyhash_benchmark \
 	esl_mem_benchmark     \
 	esl_random_benchmark  \
-	esl_rand64_benchmark
+	esl_rand64_benchmark  \
+	esl_sqfile_benchmark
+# msaweight, ratematrix, recorder, keyhash2
 
 SSE_BENCHMARKS     = esl_sse_benchmark
 AVX_BENCHMARKS     = esl_avx_benchmark

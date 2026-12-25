@@ -1279,6 +1279,17 @@ esl_sqfile_ReadInfo(ESL_SQFILE *sqfp, ESL_SQ *sq)
  *            mode or alphabet type.
  *
  *            <eslEMEM> on allocation error.
+ *
+ * Notes:     Reading the reverse complement with a negative W is very
+ *            inefficient. nhmmer doesn't even use it; instead, it
+ *            reverse complements each sequence window as it does a
+ *            single forward pass. Don't use the -W method if you can
+ *            avoid it; favor nhmmer's approach instead.
+ *
+ *            The reverse pass is especially inefficient on files with
+ *            variable line lengths, where bpl/rpl aren't set. This
+ *            could be improved by checkpointing the sequence position
+ *            and disk offset for each forward window.
  */
 int
 esl_sqfile_ReadWindow(ESL_SQFILE *sqfp, int C, int W, ESL_SQ *sq)
@@ -4592,11 +4603,6 @@ fileheader_hmmpgmd(ESL_SQFILE *sqfp)
 #ifdef eslSQFILE_BENCHMARK
 #include <stdlib.h>
 #include <stdio.h>
-#include <unistd.h>
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <sys/mman.h>
-#include <fcntl.h>
 
 #include "easel.h"
 #include "esl_getopts.h"
@@ -4605,26 +4611,42 @@ fileheader_hmmpgmd(ESL_SQFILE *sqfp)
 #include "esl_stopwatch.h"
 
 static ESL_OPTIONS options[] = {
-  /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/
-  { "-h",        eslARG_NONE,   FALSE,  NULL, NULL,  NULL,  NULL, NULL, "show brief help on version and usage",             0 },
-  { "-d",        eslARG_NONE,   FALSE,  NULL, NULL,  NULL,  NULL, NULL, "use digital sequence input mode",                  0 },
-  { "-i",        eslARG_NONE,   FALSE,  NULL, NULL,  NULL,  NULL, NULL, "benchmark ReadInfo() input",                       0 },
-  { "-w",        eslARG_NONE,   FALSE,  NULL, NULL,  NULL,  NULL, NULL, "benchmark ReadWindow() input",                     0 },
-  { "-B",        eslARG_INT,   "4096",  NULL, NULL,  NULL,  NULL, NULL, "buffer size for read, fread tests",                0 },
-  { "-C",        eslARG_INT,    "100",  NULL, NULL,  NULL,  NULL, NULL, "context size for ReadWindow()",                    0 },
-  { "-W",        eslARG_INT,   "1000",  NULL, NULL,  NULL,  NULL, NULL, "window size for ReadWindow()",                     0 },
-  { "-2",        eslARG_NONE,   FALSE,  NULL, NULL,  NULL,  "-w", NULL, "with ReadWindow(), do both strands",               0 },
-  { "--format",  eslARG_STRING,  NULL,  NULL, NULL,  NULL,  NULL, NULL, "assert <seqfile> is in format <s>",                0 },
-  { "--amino",   eslARG_NONE,   FALSE,  NULL, NULL,  NULL,  NULL, NULL, "use protein alphabet, not DNA",                    0 },
+  /* name           type      default  env  range toggles reqs incomp        help                                       docgroup*/
+  { "-h",        eslARG_NONE,   FALSE,  NULL, NULL,  NULL,  NULL,     NULL, "show brief help on version and usage",               0 },
+  { "-w",        eslARG_NONE,   FALSE,  NULL, NULL,  NULL,  NULL,     NULL, "do warm times. default is cold",                     0 },
+  { "-B",        eslARG_INT,  "65536",  NULL, NULL,  NULL,  NULL,     NULL, "buffer size for fread() test",                       0 },
+  { "-C",        eslARG_INT,    "100",  NULL, NULL,  NULL,  NULL,     NULL, "context size for ReadWindow()",                      0 },
+  { "-W",        eslARG_INT, "262144",  NULL, NULL,  NULL,  NULL,     NULL, "window size for ReadWindow()",                       0 },
+  { "-2",        eslARG_NONE,   FALSE,  NULL, NULL,  NULL,  NULL,"--amino", "with ReadWindow(), do both strands",                 0 },
+  { "--format",  eslARG_STRING,  NULL,  NULL, NULL,  NULL,  NULL,     NULL, "assert <seqfile> is in format <s>",                  0 },
+  { "--amino",   eslARG_NONE,   FALSE,  NULL, NULL,  NULL,  NULL,  "--dna", "use digital mode + protein alphabet, not text mode", 0 },
+  { "--dna",     eslARG_NONE,   FALSE,  NULL, NULL,  NULL,  NULL,"--amino", "use digital mode + DNA alphabet, not text mode",     0 },
   {  0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
 };
-static char usage[]  = "[-options] <DNA FASTA file>";
+static char usage[]  = "[-options] <seqfile>";
 static char banner[] = "benchmark driver for sqfile module";
 
-static int benchmark_read (char *filename, int bufsize, int64_t *ret_magic);
-static int benchmark_fread(char *filename, int bufsize, int64_t *ret_magic);
-static int benchmark_fgets(char *filename, int bufsize, int64_t *ret_magic);
-/*static int benchmark_mmap (char *filename, int bufsize, int64_t *ret_magic);*/
+static void
+benchmark_fread(const char *filename, int bufsize, int64_t *ret_filesize)
+{
+  FILE   *fp       = NULL;
+  char   *buf      = NULL;
+  int64_t filesize = 0;
+  int     n;
+
+  if ((fp  = fopen(filename, "rb"))          == NULL) esl_fatal("failed to open file %s", filename);
+  if ((buf = malloc(sizeof(char) * bufsize)) == NULL) esl_fatal("malloc failed");
+  
+  while ((n = fread(buf, sizeof(char), bufsize, fp)) > 0) 
+    filesize += n;
+
+  if (  ferror(fp)) esl_fatal("fread failed");
+  if (! feof(fp))   esl_fatal("fread not at EOF");
+
+  free(buf);
+  fclose(fp);
+  *ret_filesize = filesize;
+}
 
 int
 main(int argc, char **argv)
@@ -4640,168 +4662,115 @@ main(int argc, char **argv)
   int            C        = esl_opt_GetInteger(go, "-C");
   int            W        = esl_opt_GetInteger(go, "-W");
   int            do_crick = esl_opt_GetBoolean(go, "-2");
-  int            n        = 0;
-  int64_t        magic    = 0;
-  int64_t        nr       = 0;
+  int            do_warm  = esl_opt_GetBoolean(go, "-w");
+  int64_t        nseq;
+  int64_t        nres;
+  int64_t        filesize;
+  int            which;
+  int            status;
+
+  static const char *benchmark[] = {
+    "fread():",
+    "Read():",
+    "ReadWindow():",
+    "ReadInfo():",
+  };
+  int nbenchmark = sizeof(benchmark) / sizeof(benchmark[0]);
 
   if (esl_opt_IsOn(go, "--format")) {
     format = esl_sqfile_EncodeFormat(esl_opt_GetString(go, "--format"));
     if (format == eslSQFILE_UNKNOWN) esl_fatal("unrecognized database format %s\n", esl_opt_GetString(go, "--format"));
   }
 
-  if (esl_opt_GetBoolean(go, "-d"))
+  if      (esl_opt_GetBoolean(go, "--amino")) abc = esl_alphabet_Create(eslAMINO);
+  else if (esl_opt_GetBoolean(go, "--dna"))   abc = esl_alphabet_Create(eslDNA);
+
+  printf("%-15s %7s %7s %7s %7s %15s %15s\n",
+         "which", "real", "user", "sys", "GB/sec", "nseq", "nres");
+  fflush(stdout);
+
+  for (which = 0; which < nbenchmark; which++)
     {
-      if (esl_opt_GetBoolean(go, "--amino")) abc = esl_alphabet_Create(eslAMINO);
-      else                                   abc = esl_alphabet_Create(eslDNA);
-      sq = esl_sq_CreateDigital(abc);
-      if (esl_sqfile_OpenDigital(abc, filename, format, NULL, &sqfp) != eslOK) esl_fatal("failed to open %s", filename);
-    } 
-  else 
-    {
-      sq = esl_sq_Create();
-      if (esl_sqfile_Open(filename, format, NULL, &sqfp) != eslOK) esl_fatal("failed to open %s", filename);
+      if (do_warm)
+        benchmark_fread(filename, bufsize, &filesize);
+      else
+        {
+          status = esl_file_FlushCache(filename);
+          if      (status == eslENOTFOUND)       esl_fatal("failed to open file %s", filename);
+          else if (status == eslEUNIMPLEMENTED)  esl_fatal("can't flush cache on this system; use -w");
+          else if (status != eslOK)              esl_fatal("failed to flush cache for %s", filename);
+        }
+
+      /* A little fragile but it's just an internal benchmarking program:
+       * the <which> index must match the order in the <benchmarks[]> array.
+       */
+      if (which > 0) {
+        if (abc) {
+          if (esl_sqfile_OpenDigital(abc, filename, format, NULL, &sqfp) != eslOK) esl_fatal("failed to open %s", filename);
+          sq = esl_sq_CreateDigital(abc);
+        } else {
+          if (esl_sqfile_Open(filename, format, NULL, &sqfp) != eslOK) esl_fatal("failed to open %s", filename);          
+          sq = esl_sq_Create();
+        }
+      }
+
+      nres = nseq = 0;
+      esl_stopwatch_Start(w);
+      if (which == 0)
+        {
+          benchmark_fread(filename, bufsize, &filesize);
+        }
+      else if (which == 1)
+        {
+          while ((status = esl_sqfile_Read(sqfp, sq)) == eslOK)
+            { nseq++; nres += sq->L; esl_sq_Reuse(sq); }
+          if (status != eslEOF) esl_fatal("Read() failed: %s", esl_sqfile_GetErrorBuf(sqfp));
+        }
+      else if (which == 2)
+        {
+          while ((status = esl_sqfile_ReadWindow(sqfp, C, W, sq)) != eslEOF)
+            { 
+              if        (status == eslEOD) {
+                if (!do_crick || W < 0) { nseq++; esl_sq_Reuse(sq); }
+                if (do_crick)           { W = -W; }
+                continue;
+              } else if (status != eslOK) esl_fatal("ReadWindow() failed: %s", esl_sqfile_GetErrorBuf(sqfp));
+              nres += sq->W;
+            }
+          /* Note: the -W trick for ReadWindow's reverse complement is
+           * inefficient. This is already noted in its
+           * documentation. nhmmer does not use it. It reverse
+           * complements each window as it reads in the forward
+           * direction only.
+           */
+        }
+      else if (which == 3)
+        {
+          while ((status = esl_sqfile_ReadInfo(sqfp, sq)) == eslOK)
+            { nseq++; nres += sq->L; esl_sq_Reuse(sq); }
+          if (status != eslEOF) esl_fatal("ReadInfo() failed: %s", esl_sqfile_GetErrorBuf(sqfp));
+        }
+      // TODO: add section for esl_sqfile_ReadBlock()
+
+      esl_stopwatch_Stop(w); 
+
+      printf("%-15s %7.2f %7.2f %7.2f %7.2f %15" PRId64 " %15" PRId64 "\n",
+             benchmark[which], w->elapsed, w->user, w->sys, 
+             filesize / w->elapsed / 1.0e9,
+             nseq, nres);
+      fflush(stdout);
+
+      if (which > 0) {
+        esl_sqfile_Close(sqfp);
+        esl_sq_Destroy(sq);
+      }
     }
 
-
-  /* It's useful to have some baselines of just reading the file without parsing;
-   * POSIX read(); C fread(); C fgets(); and POSIX mmap(). 
-   * Counting a's (<na>) is just to keep the optimizer from optimizing the 
-   * benchmark away.
-   */
-  esl_stopwatch_Start(w);   benchmark_read (filename, bufsize, &magic);   esl_stopwatch_Stop(w);  printf("magic=%" PRId64 "; ", magic); esl_stopwatch_Display(stdout, w, "read():  "); 
-  esl_stopwatch_Start(w);   benchmark_fread(filename, bufsize, &magic);   esl_stopwatch_Stop(w);  printf("magic=%" PRId64 "; ", magic); esl_stopwatch_Display(stdout, w, "fread(): ");
-  esl_stopwatch_Start(w);   benchmark_fgets(filename, bufsize, &magic);   esl_stopwatch_Stop(w);  printf("magic=%" PRId64 "; ", magic); esl_stopwatch_Display(stdout, w, "fgets(): ");
-  /*  esl_stopwatch_Start(w);   benchmark_mmap (filename, bufsize, &magic);   esl_stopwatch_Stop(w);  printf("magic=%" PRId64 "; ", magic); esl_stopwatch_Display(stdout, w, "mmap():  "); */
-
-  esl_stopwatch_Start(w);
-  if (esl_opt_GetBoolean(go, "-i"))
-    {
-      while (esl_sqfile_ReadInfo(sqfp, sq) == eslOK) { n++; nr += sq->L; esl_sq_Reuse(sq); }
-    }
-  else if (esl_opt_GetBoolean(go, "-w"))
-    {
-      int wstatus;
-      while ((wstatus = esl_sqfile_ReadWindow(sqfp, C, W, sq)) != eslEOF)
-	{ 
-	  if        (wstatus == eslEOD) {
-	    if (!do_crick || W < 0) { n++; esl_sq_Reuse(sq); }
-	    if (do_crick)           { W = -W; }
-	    continue;
-	  } else if (wstatus != eslOK) esl_fatal("Error: %s", esl_sqfile_GetErrorBuf(sqfp));
-	  nr += sq->W;
-	}
-    }
-  else 
-    {
-      while (esl_sqfile_Read(sqfp, sq) == eslOK)  { n++; nr += sq->L; esl_sq_Reuse(sq); }
-    }
-  esl_stopwatch_Stop(w);
-  esl_stopwatch_Display(stdout, w, "sqfile:  ");
-  printf("Read %d sequences; %lld residues.\n", n, (long long int) nr);
-
-  esl_sqfile_Close(sqfp);
-  esl_sq_Destroy(sq);
   esl_stopwatch_Destroy(w);
   esl_alphabet_Destroy(abc);
   esl_getopts_Destroy(go);
   return 0;
 }
-
-static int
-benchmark_read(char *filename, int bufsize, int64_t *ret_magic)
-{
-  char *buf  = malloc(sizeof(char) * bufsize);
-  int   fd   = open(filename, O_RDONLY);
-  int   n;
-  int64_t magic = 0;
-  int   pos;
-
-  if (fd != -1) 
-    {
-      while ( (n = read(fd, buf, bufsize)) > 0)
-	{
-	  for (pos = 0; pos < n; pos++) magic += buf[pos];
-	}
-      close(fd);
-    }
-
-  free(buf);
-  *ret_magic = magic;
-  return eslOK;
-}
-  
-static int
-benchmark_fread(char *filename, int bufsize, int64_t *ret_magic)
-{
-  FILE *fp   = fopen(filename, "r");
-  char *buf  = malloc(sizeof(char) * bufsize);
-  int64_t magic = 0;
-  int   pos;
-  int   n;
-  
-  if (fp != NULL)
-    {
-      while ( (n = fread(buf, sizeof(char), bufsize, fp)) > 0)
-	{
-	  for (pos = 0; pos < n; pos++) magic += buf[pos];
-	} 
-      fclose(fp);
-    }
-
-  free(buf);
-  *ret_magic = magic;
-  return eslOK;
-}
-
-
-static int
-benchmark_fgets(char *filename, int bufsize, int64_t *ret_magic)
-{
-  FILE *fp   = fopen(filename, "r");
-  char *buf  = malloc(sizeof(char) * bufsize);
-  int64_t magic = 0;
-  char *s;
-  
-  if (fp != NULL)
-    {
-      while ( fgets(buf, bufsize, fp) != NULL)
-	{
-	  for (s = buf; *s; s++) magic += *s;
-	} 
-      fclose(fp);
-    }
-
-  free(buf);
-  *ret_magic = magic;
-  return eslOK;
-}
-
-
-#if 0
-/* we can't use mmap anyway; we have to be able to read from streams
- * and pipes.
- */
-static int
-benchmark_mmap(char *filename, int bufsize, int64_t *ret_magic)
-{
-  int   fd   = open(filename, O_RDONLY);
-  struct stat statbuf;
-  char *p;
-  uint64_t pos;
-  uint64_t magic = 0;
- 
-  fstat(fd, &statbuf);
-  p = mmap(0, statbuf.st_size, PROT_READ, MAP_SHARED, fd, 0);
-  for (pos = 0; pos < statbuf.st_size; pos++)
-    magic += p[pos];
-
-  close(fd);
-  *ret_magic = magic;
-  return eslOK;
-}
-#endif  
-
-
 #endif /*eslSQFILE_BENCHMARK*/
 /*-------------- end, benchmark driver --------------------------*/
 
