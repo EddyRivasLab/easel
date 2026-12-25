@@ -330,9 +330,10 @@ effectively contains the entire input:
 | `fp`         | open; `feof(fp) = TRUE` near EOF | `NULL` |
 | `baseoffset` | offset of byte `mem[0]` in input | 0 |
 
-(For `CMDPIPE`, `fp` is `NULL` and `balloc` is 0 in the special case
-where the entire input was successfully read in a single `fread()` -
-essentially like `STRING` mode.)
+(For `CMDPIPE`, `fp` becomes `NULL` and `balloc` becomes 0 in the
+special case of a short read, which means that the entire input (or
+remaining input) was successfully read in a single (or final)
+`fread()`.)
 
 ### behavior at end-of-input ("end-of-file", EOF)
 
@@ -356,8 +357,8 @@ As input is nearing EOF, and we are within last <pagesize> bytes,
           ^ baseoffset              ^ pos  ^ n   ^ balloc
 ```
 
-In modes where we might be reading input in streamed chunks
-(`eslBUFFER_STDIN`, `eslBUFFER_CMDPIPE` `eslBUFFER_FILE`),
+In modes where we are reading input in chunks
+(`eslBUFFER_STREAM`, `eslBUFFER_CMDPIPE` `eslBUFFER_FILE`),
 `feof(bf->fp)` becomes `TRUE` when the buffer nears EOF.
 
 When the input is entirely EOF, then `bf->pos == bf->n`:
