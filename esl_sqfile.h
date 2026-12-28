@@ -106,6 +106,7 @@ typedef struct esl_sqfile_s {
   int     eof_is_ok;	       // TRUE if record can end on EOF
   int    (*parse_header)(struct esl_sqfile_s *, ESL_SQ *sq);
   int    (*parse_end)   (struct esl_sqfile_s *, ESL_SQ *sq); 
+  const char *recstart;        // line prefix that starts a record, for chunked input; NULL if format can't be read in chunks
 
   /* All input first gets buffered in memory; this gives us enough
    * recall to use Guess*() functions even in nonrewindable streams
@@ -151,6 +152,23 @@ typedef struct esl_sqfile_s {
 } ESL_SQFILE;
 
 
+/* ESL_SQFILE_CHUNK
+ * 
+ * A chunk of raw input from a reader ESL_SQFILE, containing one or
+ * more complete records, for parsing with a separate chunk parser
+ * ESL_SQFILE.
+ *
+ * The "chunked" parallel implementation is described in esl_sqfile.md.
+ */
+typedef struct {
+  char    *mem;         // raw input bytes: one or more complete records
+  int64_t  n;           // number of bytes in <mem>; 0 means EOF
+  int64_t  nalloc;      // allocated size of <mem>
+  off_t    offset;      // input offset of mem[0]; only meaningful for seekable inputs
+  int64_t  linenumber;  // line number of mem[0] in the input (1..); -1 if unknown
+} ESL_SQFILE_CHUNK;
+
+
 /* ESL_SQCACHE:
  * A entire database cached into memory.
  */
@@ -187,6 +205,13 @@ extern int   esl_sqfile_ReadInfo  (ESL_SQFILE *sqfp, ESL_SQ *sq);
 extern int   esl_sqfile_ReadWindow(ESL_SQFILE *sqfp, int C, int W, ESL_SQ *sq);
 extern int   esl_sqfile_ReadBlock (ESL_SQFILE *sqfp, ESL_SQ_BLOCK *sqBlock, int max_residues, int max_sequences, int max_init_window, int long_target);
 extern int   esl_sqfile_Parse     (char *buffer, int size, ESL_SQ *sq, int format);
+
+extern ESL_SQFILE_CHUNK *esl_sqfile_CreateChunk(void);
+extern void              esl_sqfile_DestroyChunk(ESL_SQFILE_CHUNK *chu);
+extern int               esl_sqfile_IsChunkable(const ESL_SQFILE *sqfp);
+extern int               esl_sqfile_ReadChunk(ESL_SQFILE *sqfp, int64_t nbytes, ESL_SQFILE_CHUNK *chu);
+extern int               esl_sqfile_CreateChunkParser(const ESL_SQFILE *sqfp, ESL_SQFILE **ret_chunkfp);
+extern int               esl_sqfile_SetChunk(ESL_SQFILE *chunkfp, const ESL_SQFILE_CHUNK *chu);
 
 extern int   esl_sqfile_Write     (FILE *fp, ESL_SQ *s, int format, int update);
 extern int   esl_sqfile_Echo      (ESL_SQFILE *sqfp, const ESL_SQ *sq, FILE *ofp);

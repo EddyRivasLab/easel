@@ -1890,7 +1890,7 @@ benchmark_buffer_lines(const char *filename, int64_t bufsize, uint64_t *ret_magi
 
   esl_buffer_OpenFile(filename, &bf);
   while (esl_buffer_GetLine(bf, &p, &nc) == eslOK)
-    for (pos = 0; pos < nc; pos += bufsize) magic += p[0];
+    for (pos = 0; pos < nc; pos += bufsize) magic += p[pos];
   esl_buffer_Close(bf);
   *ret_magic = magic;
 }
@@ -1907,7 +1907,7 @@ benchmark_buffer_stream_lines(const char *filename, int64_t bufsize, uint64_t *r
 
   esl_buffer_OpenStream(fp, &bf);
   while (esl_buffer_GetLine(bf, &p, &nc) == eslOK)
-    for (pos = 0; pos < nc; pos += bufsize) magic += p[0];
+    for (pos = 0; pos < nc; pos += bufsize) magic += p[pos];
   esl_buffer_Close(bf);
   *ret_magic = magic;
 }
@@ -1920,7 +1920,7 @@ benchmark_fgets(const char *filename, int64_t bufsize, uint64_t *ret_magic)
   uint64_t  magic = 0;
 
   if ((fp  = fopen(filename, "rb")) == NULL) esl_fatal("fopen failed");
-  if ((buf = malloc(bufsize))       == NULL) esl_fatal("malloc failed");  // sets arbitrary max line length of 4096. Pfam-A.full exceeds this, but we're just timing.
+  if ((buf = malloc(bufsize))       == NULL) esl_fatal("malloc failed");  // sets arbitrary max line length. an input like Pfam-A.full might exceed this, but we're just timing.
   
   while (fgets(buf, bufsize, fp) != NULL)
     magic += buf[0];
@@ -1942,7 +1942,7 @@ benchmark_esl_fgets(const char *filename, int64_t bufsize, uint64_t *ret_magic)
   if ((fp = fopen(filename, "rb")) == NULL) esl_fatal("fopen failed");
 
   while (esl_fgets(&buf, &n, fp) == eslOK)
-    for (pos = 0; pos < n; pos += bufsize) magic += buf[0];
+    for (pos = 0; pos < n; pos += bufsize) magic += buf[pos];
 
   fclose(fp);
   free(buf);
@@ -1959,8 +1959,8 @@ benchmark_strtok(const char *filename, int64_t bufsize, uint64_t *ret_magic)
   char     *p;
 
   if ((fp  = fopen(filename, "rb")) == NULL) esl_fatal("fopen failed");
-  if ((buf = malloc(bufsize))       == NULL) esl_fatal("malloc failed");  // sets arbitrary max line length of 4096. Pfam-A.full exceeds this, but we're just timing.
-
+  if ((buf = malloc(bufsize))       == NULL) esl_fatal("malloc failed");  // sets arbitrary max line length. an input like Pfam-A.full might exceed this, but we're just timing.
+  
   while (fgets(buf, bufsize, fp) != NULL)
     {
       p = buf;
@@ -2060,7 +2060,7 @@ main(int argc, char **argv)
 #include <ctype.h>
 
 /* Test lines:
- *   long:  \s{0,1}[<line#> _{0,5000} <line#>]\s{0,1}\r?\n  (line length > pagesize)
+ *   long:  \s{0,1}[<line#> _{0,128K} <line#>]\s{0,1}\r?\n  (line length > eslBUFFER_PAGESIZE)
  *   short: \s{0,1}[<line#> _{0,60} <line#>]\s{0,1}\r?\n    (typical text file lines)
  *   empty: \s{0,1}\r?\n                                    (parser shouldn't lose track of blank lines)
  * Final line in file does not necessarily end in newline.
@@ -2071,11 +2071,11 @@ create_testfile_lines(ESL_RANDOMNESS *r, char *tmpfile, int nlines)
   char    msg[]          = "create_testfile_lines() failed";
   FILE   *fp             = NULL;
   double fq_leadspace    = 0.2;
-  double fq_longline     = 0.1;
+  double fq_longline     = 0.005;
   double fq_empty        = 0.2;
   double fq_dos          = 0.5;
   double fq_finalnewline = 0.5;
-  int    longxnum        = 5000;
+  int    longxnum        = 2*eslBUFFER_PAGESIZE;
   int    shortxnum       = 60;
   double roll;
   int    i, n;
@@ -2265,7 +2265,7 @@ utest_Get(ESL_BUFFER *bf, int nlines_expected)
   char      *p      = NULL;
   esl_pos_t  n      = 0;
   int        nlines = 0;
-  char       line[8192];
+  char       line[2*eslBUFFER_PAGESIZE];
   int        lpos   = 0;
   esl_pos_t  i;
   int        status;

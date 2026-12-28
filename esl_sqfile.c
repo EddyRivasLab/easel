@@ -4,21 +4,23 @@
  *    1. Opening an <ESL_SQFILE>, in text or digital mode.
  *    2. Guessing the alphabet
  *    3. Sequence reading (sequential)
- *    4. Sequence writing.
- *    5. Miscellaneous functions
- *    6. Sequence/subsequence fetching, random access [with <ssi>]
- *    7. Sequence database caching.
- *    8. Internal functions (all formats)
- *    9. Internal functions (FASTA)
- *   10. Internal functions (EMBL)
- *   11. Internal functions (UniProt)
- *   12. Internal functions (GenBank)
- *   13. Internal functions (daemon)
- *   14. Internal functions (hmmpgmd)
- *   15. Benchmark driver.
- *   16. Unit tests.
- *   17. Test driver.
- *   18. Examples.
+ *    4. Sequence reading (sequential/parallel)
+ *    5. Sequence writing.
+ *    6. Miscellaneous functions
+ *    7. Sequence/subsequence fetching, random access [with <ssi>]
+ *    8. Sequence database caching.
+ *    9. Internal functions (all formats)
+ *   10. Internal functions (chunked parallel input)
+ *   11. Internal functions (FASTA)
+ *   12. Internal functions (EMBL)
+ *   13. Internal functions (UniProt)
+ *   14. Internal functions (GenBank)
+ *   15. Internal functions (daemon)
+ *   16. Internal functions (hmmpgmd)
+ *   17. Benchmark driver.
+ *   18. Unit tests.
+ *   19. Test driver.
+ *   20. Examples.
  * 
  * This module shares remote evolutionary homology with Don Gilbert's
  * seminal, public domain ReadSeq package - though the last common
@@ -68,6 +70,10 @@ static int  convert_sq_to_msa(ESL_SQ *sq, ESL_MSA **ret_msa);
 static int  parse_taxid(const char *s, const char *prefix, int32_t *ret_taxid);
 static void sqfile_errmsg(ESL_SQFILE *sqfp, const char *format, ...);
 
+/* Internal functions: chunked parallel input */
+static int  chunk_grow  (ESL_SQFILE_CHUNK *chu, int64_t nmin);
+static int  chunk_append(ESL_SQFILE_CHUNK *chu, const char *s, int64_t n);
+
 /* EMBL format */
 static void config_embl(ESL_SQFILE *sqfp);
 static void inmap_embl (ESL_SQFILE *sqfp, const ESL_DSQ *abc_inmap);
@@ -108,8 +114,8 @@ static int  fileheader_hmmpgmd(ESL_SQFILE *sqfp);
 /* ESL_SQFILE_FAIL(), ESL_SQFILE_XFAIL()
  *
  * Like ESL_{FAIL|XFAIL}(), specialized for parse errors in <sqfp>:
- * error message in <sqfp->errbuf> is prefixed by "Line <n>: " if we
- * know the line number <sqfp->linenumber>.
+ * error message in <sqfp->errbuf> ends with where the error is,
+ * " at line: <n>" or " at byte offset: <n>". See sqfile_errmsg().
  */
 #define ESL_SQFILE_FAIL(code, sqfp, ...)  do { sqfile_errmsg((sqfp), __VA_ARGS__); return (code); } while (0)
 #define ESL_SQFILE_XFAIL(code, sqfp, ...) do { status = (code); sqfile_errmsg((sqfp), __VA_ARGS__); goto ERROR; } while (0)
@@ -374,13 +380,14 @@ esl_sqfile_Close(ESL_SQFILE *sqfp)
 #ifdef HAVE_POPEN
       if (sqfp->mode == eslSQFILE_GZIP && sqfp->fp) pclose(sqfp->fp);
 #endif
+      if (sqfp->mode != eslSQFILE_MEM) free(sqfp->mem);  // in MEM mode, <mem> is borrowed from the caller
+
       if (sqfp->balloc > 0) free(sqfp->buf);
       if (sqfp->ssi)        esl_ssi_Close(sqfp->ssi);
       if (sqfp->afp)        esl_msafile_Close(sqfp->afp);
       if (sqfp->msa)        esl_msa_Destroy(sqfp->msa);
 
       free(sqfp->filename);
-      free(sqfp->mem);
       free(sqfp->ssifile);
       free(sqfp);
     }
@@ -523,6 +530,7 @@ sqfile_init(ESL_SQFILE *sqfp)
   sqfp->eof_is_ok        = FALSE;
   sqfp->parse_header     = NULL;
   sqfp->parse_end        = NULL;
+  sqfp->recstart         = NULL;
 
   sqfp->mem              = NULL;
   sqfp->allocm           = 0;
@@ -1164,7 +1172,7 @@ esl_sqfile_ReadInfo(ESL_SQFILE *sqfp, ESL_SQ *sq)
     if (status == eslEOD)     break;
   } while ((status = loadbuf(sqfp)) == eslOK);
     
-  if      (status == eslEOF) { if (! sqfp->eof_is_ok) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Unexpected EOF; file truncated?");  }
+  if      (status == eslEOF) { if (! sqfp->eof_is_ok) ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "Unexpected EOF; file truncated?");  }
   else if (status == eslEOD) { if ((status = sqfp->parse_end(sqfp, sq)) != eslOK) return status; }
   else if (status != eslOK)  return status;
   sq->L = sqfp->L;
@@ -1864,12 +1872,338 @@ esl_sqfile_Parse(char *buf, int size, ESL_SQ *sq, int format)
   if (sqfp.balloc > 0) free(sqfp.buf); // clang static analyzer can report a false positive leak here; 
   return status;                       // it can't see that we only allocated sqfp.buf if balloc > 0
 }
-/*-------------- end, sequence reading (sequential) -------------*/
+/*--------------- end, sequence reading (sequential) ------------*/
+
+
+/*****************************************************************
+ * 4.  Sequence reading (sequential/parallel)
+ *****************************************************************/
+
+/* Function:  esl_sqfile_CreateChunk()
+ * Synopsis:  Create a new, empty <ESL_SQFILE_CHUNK>.
+ *
+ * Purpose:   Create a new, empty chunk for raw sequence file
+ *            input. 
+ *
+ * Returns:   ptr to the new chunk.
+ *
+ * Throws:    <NULL> on allocation failure.
+ */
+ESL_SQFILE_CHUNK *
+esl_sqfile_CreateChunk(void)
+{
+  ESL_SQFILE_CHUNK *chu = NULL;
+  int               status;
+
+  ESL_ALLOC(chu, sizeof(ESL_SQFILE_CHUNK));
+  chu->mem        = NULL;
+  chu->n          = 0;
+  chu->nalloc     = 0;
+  chu->offset     = 0;
+  chu->linenumber = -1;
+  return chu;
+
+ ERROR:
+  return NULL;
+}
+
+/* Function:  esl_sqfile_DestroyChunk()
+ * Synopsis:  Free an <ESL_SQFILE_CHUNK>.
+ */
+void
+esl_sqfile_DestroyChunk(ESL_SQFILE_CHUNK *chu)
+{
+  if (chu) {
+    free(chu->mem);
+    free(chu);
+  }
+}
+
+
+/* Function:  esl_sqfile_IsChunkable()
+ * Synopsis:  Return TRUE if <sqfp> can be read in chunks.
+ *
+ * Purpose:   Return <TRUE> if open sequence file <sqfp> can be read
+ *            with <esl_sqfile_ReadChunk()>; else <FALSE>.
+ *
+ *            Unaligned formats with an unambiguous line that starts
+ *            each record can be read in chunks: FASTA, hmmpgmd,
+ *            EMBL, UniProt, GenBank, and DDBJ. Daemon format and
+ *            alignment formats can't. Neither can a chunk parser
+ *            itself (or any other in-memory <ESL_SQFILE>).
+ */
+int
+esl_sqfile_IsChunkable(const ESL_SQFILE *sqfp)
+{
+  return (sqfp->recstart != NULL && sqfp->mode != eslSQFILE_MEM ? TRUE : FALSE);
+}
+
+
+/* Function:  esl_sqfile_ReadChunk()
+ * Synopsis:  Read a chunk of raw input, ending at a record start.
+ *
+ * Purpose:   Read the next chunk of raw input from open sequence file
+ *            <sqfp> into <chu>, for parsing separately.  This lets a
+ *            program parallelize input parsing.  A worker thread asks
+ *            the reader ESL_SQFILE to fill its chunk with raw input,
+ *            hands it to a specialized "chunk parser" ESL_SQFILE with
+ *            <esl_sqfile_SetChunk()>, and then <esl_sqfile_Read()>
+ *            calls to the chunk parser return parsed <ESL_SQ>
+ *            individual sequences.
+ *
+ *            The chunk is at least <nbytes> long, unless the
+ *            remaining input (to EOF) is shorter. The chunk ends at
+ *            the first record start at or after its <nbytes>'th byte,
+ *            or at EOF. Therefore a chunk contains exactly one or
+ *            more complete records. A record longer than <nbytes> may
+ *            results in reallocation to make the chunk longer.
+ *
+ *            A record start is an unambiguous line prefix that
+ *            identifies a new record in this format: <>> in FASTA
+ *            format, <ID > in UniProt and EMBL, <LOCUS > in GenBank
+ *            and DDBJ. 
+ *
+ *            The first chunk includes anything that precedes the
+ *            first record, such as blank lines, FASTA <;> comment
+ *            lines, or a GenBank file header; the parser skips them.
+ *
+ *            Reading resumes where <sqfp> is: at the start of the
+ *            input after <esl_sqfile_Open()> or
+ *            <esl_sqfile_Position()>, or at the next record after
+ *            <esl_sqfile_Read()>. Afterwards, <sqfp> is positioned at
+ *            the record that starts the next chunk, so
+ *            <esl_sqfile_ReadChunk()>, <esl_sqfile_Read()>, and
+ *            <esl_sqfile_Position()> calls can be mixed.
+ *
+ *            <chu->offset> is the input offset of the first byte of
+ *            the chunk. <chu->linenumber> is the line number of the
+ *            first byte if it's known: in the first chunk after an
+ *            open or a rewind, or after <esl_sqfile_Read()>
+ *            calls. Otherwise it's -1, because <esl_sqfile_ReadChunk()>
+ *            doesn't count lines. Parse error messages from a chunk
+ *            end with " at line: <n>" when the line number is
+ *            known, and " at byte offset: <n>" (the 0-based input
+ *            offset) when it isn't.
+ *
+ *            Works for stdin, pipes, and <.gz> files, as well as
+ *            files.
+ *
+ * Args:      sqfp   - open sequence file to read from
+ *            nbytes - minimum chunk size, in bytes; >= 1
+ *            chu    - chunk to read into; previous contents are overwritten
+ *
+ * Returns:   <eslOK> on success; <chu> holds one or more complete
+ *            records, in <chu->mem[0..n-1]>.
+ *
+ *            <eslEOF> if there's no more input; <chu->n> is 0.
+ *
+ * Throws:    <eslEINVAL> if <sqfp> can't be read in chunks (see
+ *            <esl_sqfile_IsChunkable()>; that includes a chunk
+ *            parser itself), or if <nbytes> < 1.
+ *            <eslEMEM> on allocation failure.
+ *            <eslESYS> if an <fread()> fails.
+ */
+int
+esl_sqfile_ReadChunk(ESL_SQFILE *sqfp, int64_t nbytes, ESL_SQFILE_CHUNK *chu)
+{
+  int64_t plen;            // length of the record start prefix, <sqfp->recstart>
+  int64_t j;               // where to resume scanning <chu->mem> for a \n that might precede a record start
+  int64_t cut    = -1;     // where the chunk ends: the first record start at or after <nbytes>; -1 until found
+  int64_t ncarry;          // number of bytes past <cut>; they go back into <sqfp> as the start of its next input
+  int64_t want;            // number of bytes to fread() next
+  size_t  nread;
+  char   *nlp;
+  int     is_eof = FALSE;
+  int     status;
+
+  if (sqfp->recstart == NULL)      ESL_EXCEPTION(eslEINVAL, "esl_sqfile_ReadChunk(): this input format can't be read in chunks");
+  if (sqfp->mode == eslSQFILE_MEM) ESL_EXCEPTION(eslEINVAL, "esl_sqfile_ReadChunk(): can't read chunks from a memory buffer or chunk parser");
+  if (nbytes < 1)                  ESL_EXCEPTION(eslEINVAL, "esl_sqfile_ReadChunk(): <nbytes> must be >= 1");
+  plen = strlen(sqfp->recstart);
+
+  chu->n          = 0;
+  chu->offset     = sqfp->boff + sqfp->bpos;
+  chu->linenumber = sqfp->linenumber;
+
+  /* Start with the input that <sqfp> has already buffered: the rest
+   * of <buf>, then the rest of <mem>. In character-based parsers,
+   * <buf> points into <mem> and loadbuf() leaves mpos == mn, so the
+   * second part is empty. In line-based parsers, <buf> is a copy of
+   * the current line, and the rest of <mem> follows it. Either way,
+   * <sqfp->fp> is positioned at the input byte after mem[mn-1],
+   * because loadmem() only does sequential fread()'s.
+   */
+  if (sqfp->nc > sqfp->bpos && (status = chunk_append(chu, sqfp->buf + sqfp->bpos, sqfp->nc - sqfp->bpos)) != eslOK) goto ERROR;
+  if (sqfp->mn > sqfp->mpos && (status = chunk_append(chu, sqfp->mem + sqfp->mpos, sqfp->mn - sqfp->mpos)) != eslOK) goto ERROR;
+
+  /* Scan for the record start that ends the chunk - a \n at position
+   * j >= nbytes-1, followed by the prefix - reading more input as
+   * needed. Since j >= 0, the chunk can't end at position 0: every
+   * chunk holds at least one record.
+   */
+  j = nbytes - 1;
+  while (cut == -1)
+    {
+      while (j < chu->n - plen)       // a \n at <j> leaves room for a whole prefix after it
+        {
+          if ((nlp = memchr(chu->mem + j, '\n', chu->n - plen - j)) == NULL) { j = chu->n - plen; break; }
+          j = nlp - chu->mem;
+          if (memcmp(nlp + 1, sqfp->recstart, plen) == 0) { cut = j + 1; break; }
+          j++;
+        }
+      if (cut != -1 || is_eof) break;
+
+      /* Read up to <nbytes> + <plen> first, then a buffer's worth at
+       * a time. This keeps the bytes past <cut> to less than
+       * eslSQFILE_READBUFSIZE + plen, plus whatever was already
+       * buffered.
+       */
+      want = ESL_MAX(nbytes + plen - chu->n, eslSQFILE_READBUFSIZE);
+      if ((status = chunk_grow(chu, chu->n + want)) != eslOK) goto ERROR;
+      nread   = fread(chu->mem + chu->n, sizeof(char), want, sqfp->fp);
+      chu->n += nread;
+      if (nread < (size_t) want)
+        {
+          if (ferror(sqfp->fp)) ESL_XEXCEPTION(eslESYS, "esl_sqfile_ReadChunk(): fread() failed");
+          is_eof = TRUE;
+        }
+    }
+  if (cut == -1) cut = chu->n;   // EOF: the chunk is the rest of the input
+  ncarry = chu->n - cut;
+
+  /* Put the bytes past the chunk back into <sqfp> as the start of its
+   * next input, and reload its buffer. Now <sqfp> is at the record
+   * start where the chunk ends, just as if it had Read() each record
+   * in the chunk.
+   */
+  if (ncarry > sqfp->allocm) {
+    ESL_REALLOC(sqfp->mem, ncarry);
+    sqfp->allocm = (int) ncarry;
+  }
+  if (ncarry > 0) memcpy(sqfp->mem, chu->mem + cut, ncarry);
+  sqfp->mn         = (int) ncarry;   // ncarry < eslSQFILE_READBUFSIZE + plen + what was already buffered, so it fits in an int
+  sqfp->mpos       = 0;
+  sqfp->moff       = chu->offset + cut;
+  sqfp->nc         = 0;      // so loadbuf() doesn't count a line
+  sqfp->bpos       = 0;
+  sqfp->linenumber = -1;     // unknown, because we don't count lines in the chunk
+  chu->n           = cut;
+  if ((status = loadbuf(sqfp)) != eslOK && status != eslEOF) goto ERROR;
+
+  return (chu->n > 0 ? eslOK : eslEOF);
+
+ ERROR:
+  chu->n = 0;
+  return status;
+}
+
+
+/* Function:  esl_sqfile_CreateChunkParser()
+ * Synopsis:  Create a parser for chunks read from <sqfp>.
+ *
+ * Purpose:   Create a new chunk parser <*ret_chunkfp>, for parsing
+ *            input chunks that <esl_sqfile_ReadChunk()> reads with
+ *            the reader <sqfp>.  Each worker thread that parses
+ *            chunks needs its own chunk parser.
+ *
+ *            The reader <sqfp> must be fully configured already.  Its
+ *            configuration is copied into the parser <*ret_chunkfp>.
+ *
+ *            The chunk parser keeps a pointer to <sqfp->abc> (in
+ *            digital mode), so the alphabet must remain valid while
+ *            the chunk parser is in use. The chunk parser is
+ *            independent of <sqfp> once created.
+ *
+ * Returns:   <eslOK> on success, and <*ret_chunkfp> is the new chunk parser.
+ *
+ * Throws:    <eslEINVAL> if <sqfp> can't be read in chunks.
+ *            <eslEMEM> on allocation failure.
+ *            On exceptions, <*ret_chunkfp> is <NULL>.
+ */
+int
+esl_sqfile_CreateChunkParser(const ESL_SQFILE *sqfp, ESL_SQFILE **ret_chunkfp)
+{
+  ESL_SQFILE *chunkfp = NULL;
+  int         status;
+
+  if (sqfp->recstart == NULL) ESL_XEXCEPTION(eslEINVAL, "esl_sqfile_CreateChunkParser(): this input format can't be read in chunks");
+
+  ESL_ALLOC(chunkfp, sizeof(ESL_SQFILE));
+  sqfile_init(chunkfp);
+  chunkfp->mode         = eslSQFILE_MEM;
+  if ((status = esl_strdup(sqfp->filename, -1, &(chunkfp->filename))) != eslOK) goto ERROR;  // for diagnostics
+
+  chunkfp->do_digital   = sqfp->do_digital;
+  chunkfp->abc          = sqfp->abc;
+  chunkfp->format       = sqfp->format;
+  memcpy(chunkfp->inmap, sqfp->inmap, sizeof(ESL_DSQ) * 128);
+  chunkfp->is_linebased = sqfp->is_linebased;
+  chunkfp->eof_is_ok    = sqfp->eof_is_ok;
+  chunkfp->parse_header = sqfp->parse_header;
+  chunkfp->parse_end    = sqfp->parse_end;
+  chunkfp->recstart     = sqfp->recstart;
+
+  *ret_chunkfp = chunkfp;
+  return eslOK;
+
+ ERROR:
+  esl_sqfile_Close(chunkfp);
+  *ret_chunkfp = NULL;
+  return status;
+}
+
+
+/* Function:  esl_sqfile_SetChunk()
+ * Synopsis:  Point a chunk parser at a new chunk.
+ *
+ * Purpose:   Set chunk parser <chunkfp> to parse the records in chunk
+ *            <chu>. Then <esl_sqfile_Read(chunkfp, sq)> returns each
+ *            record in turn, then <eslEOF>.
+ *
+ *            The chunk parser borrows <chu->mem> without modifying
+ *            it. The caller keeps ownership of <chu>, and must not
+ *            change or free it while <chunkfp> is still parsing it.
+ *
+ *            Record offsets in each <ESL_SQ> are input offsets, the
+ *            same as <esl_sqfile_Read()> on the input would give.
+ *            Parse error messages give the line
+ *            number if <chu->linenumber> is known, and the input
+ *            byte offset if it isn't.
+ *
+ * Returns:   <eslOK> on success.
+ *            <eslEOF> if <chu> is empty.
+ *
+ * Throws:    <eslEINVAL> if <chunkfp> isn't a chunk parser.
+ *            <eslEMEM> on allocation failure.
+ */
+int
+esl_sqfile_SetChunk(ESL_SQFILE *chunkfp, const ESL_SQFILE_CHUNK *chu)
+{
+  if (chunkfp->mode != eslSQFILE_MEM || chunkfp->recstart == NULL)
+    ESL_EXCEPTION(eslEINVAL, "esl_sqfile_SetChunk(): <chunkfp> isn't a chunk parser");
+
+  chunkfp->mem        = chu->mem;     // borrowed; esl_sqfile_Close() doesn't free <mem> in MEM mode
+  chunkfp->allocm     = 0;
+  chunkfp->mn         = chu->n;
+  chunkfp->mpos       = 0;
+  chunkfp->moff       = chu->offset;
+  chunkfp->nc         = 0;            // so loadbuf() doesn't count a line
+  chunkfp->bpos       = 0;
+  chunkfp->L          = -1;
+  chunkfp->linenumber = chu->linenumber;
+  chunkfp->currpl     = -1;
+  chunkfp->curbpl     = -1;
+  chunkfp->prvrpl     = -1;
+  chunkfp->prvbpl     = -1;
+  chunkfp->errbuf[0]  = '\0';
+  return loadbuf(chunkfp);            // eslOK, or eslEOF if <chu> is empty; or throws eslEMEM
+}
+/*------------- end, sequence reading (sequential, chunked) ----------*/
 
 
 
 /*****************************************************************
- * 4. Sequence writing
+ * 5. Sequence writing
  *****************************************************************/
 
 /* Function:  esl_sqfile_Write()
@@ -2029,7 +2363,7 @@ esl_sqfile_WriteFasta(FILE *fp, ESL_SQ *sq, int save_offsets)
 
 
 /*****************************************************************
- * 5. Miscellaneous functions
+ * 6. Miscellaneous functions
  *****************************************************************/ 
 
 /* Function:  esl_sqfile_GetErrorBuf()
@@ -2221,6 +2555,9 @@ esl_sqfile_Position(ESL_SQFILE *sqfp, off_t offset)
       sqfp->nc         = 0;                      // so loadbuf() doesn't count a line
       sqfp->mpos       = sqfp->mn;               // this forces loadbuf to load new data 
       if ((status = loadbuf(sqfp)) != eslOK) return status;
+
+      /* Rewinding a file with a file header: skip the header again, as sqfile_configure() did when we opened it. */
+      if (offset == 0 && sqfp->format == eslSQFILE_HMMPGMD && (status = fileheader_hmmpgmd(sqfp)) != eslOK) return status;
     }
   return eslOK;
 }
@@ -2327,7 +2664,7 @@ esl_sqfile_AcceptAs(ESL_SQFILE *sqfp, const char *accepted, char readas)
 
 
 /*****************************************************************
- * 6. Sequence/subsequence fetching, random access [with <ssi>]
+ * 7. Sequence/subsequence fetching, random access [with <ssi>]
  *****************************************************************/
 
 /* Function:  esl_sqfile_OpenSSI()
@@ -2641,7 +2978,7 @@ esl_sqfile_FetchSubseq(ESL_SQFILE *sqfp, const char *source, int64_t start, int6
 
 
 /*****************************************************************
- * 7. Sequence database caching.
+ * 8. Sequence database caching.
  *****************************************************************/ 
 
 /* Function:  esl_sqfile_Cache()
@@ -2925,8 +3262,9 @@ esl_sqfile_Free(ESL_SQCACHE *sqcache)
 
 
 /*****************************************************************
- *  8. Internal functions (all formats)
+ *  9. Internal functions (all formats)
  *****************************************************************/
+
 
 /* loadmem() 
  *
@@ -2950,17 +3288,27 @@ static int
 loadmem(ESL_SQFILE *sqfp)
 {
   void *tmp;
+  off_t pos;
   int   n = 0;
   int   status;
 
+  /* A seekable input tells us its offset. A stream (stdin, pipe, .gz)
+   * can't, and ftello() returns -1, so count bytes instead: a stream
+   * starts at offset 0, and each new block starts where the last one
+   * ended.
+   */
   if (sqfp->mode == eslSQFILE_MEM)
-    {
-      sqfp->mpos = 0;
-      sqfp->mn   = 0;
+    { /* No more input. Like a file at EOF, offsets now point just past the end of the input. */
+      sqfp->moff += sqfp->mn;
+      sqfp->mpos  = 0;
+      sqfp->mn    = 0;
     }
   else if (sqfp->is_recording == TRUE)
     {
-      if (sqfp->mem == NULL) sqfp->moff = ftello(sqfp->fp);        /* first time init of the offset */
+      if (sqfp->mem == NULL) {                                     /* first time init of the offset */
+        pos        = ftello(sqfp->fp);
+        sqfp->moff = (pos >= 0 ? pos : 0);
+      }
       ESL_RALLOC(sqfp->mem, tmp, sizeof(char) * (sqfp->allocm + eslSQFILE_READBUFSIZE));
       sqfp->allocm += eslSQFILE_READBUFSIZE;
       n = fread(sqfp->mem + sqfp->mpos, sizeof(char), eslSQFILE_READBUFSIZE, sqfp->fp);
@@ -2968,13 +3316,17 @@ loadmem(ESL_SQFILE *sqfp)
     }
   else
     {
+      pos = ftello(sqfp->fp);
+      if      (pos >= 0)          sqfp->moff  = pos;
+      else if (sqfp->mem == NULL) sqfp->moff  = 0;          // first block of a stream
+      else                        sqfp->moff += sqfp->mn;   // next block of a stream: <mem> held [moff..moff+mn-1]
+
       if (sqfp->mem == NULL) {
         ESL_ALLOC(sqfp->mem, sizeof(char) * eslSQFILE_READBUFSIZE);
         sqfp->allocm = eslSQFILE_READBUFSIZE;
       }
       sqfp->is_recording = -1;/* no more recording is possible now */
       sqfp->mpos = 0;
-      sqfp->moff = ftello(sqfp->fp);
       n = fread(sqfp->mem, sizeof(char), eslSQFILE_READBUFSIZE, sqfp->fp); /* see note [1] below */
       sqfp->mn   = n;
     }
@@ -3263,7 +3615,7 @@ seebuf(ESL_SQFILE *sqfp, ESL_SQ *sq, int64_t maxn, int64_t *opt_nres)
           lasteol       = bpos;
           if (sqfp->linenumber != -1) sqfp->linenumber++;
         }
-      else if (x == eslDSQ_ILLEGAL) ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "illegal character %c", sym);
+      else if (x == eslDSQ_ILLEGAL) { sqfp->bpos = bpos; ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "illegal character %c", sym); }  // bpos on the bad char, for the error's byte offset
       else if (x == eslDSQ_EOD)     { status = eslEOD; break; }
       else if (x != eslDSQ_IGNORED) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "inmap corruption?");
     }
@@ -3367,7 +3719,7 @@ read_seq(ESL_SQFILE *sqfp, ESL_SQ *sq)
 
   if (status == eslEOF)
     {
-      if (! sqfp->eof_is_ok) ESL_FAIL(eslEFORMAT, sqfp->errbuf, "Unexpected EOF; file truncated?");
+      if (! sqfp->eof_is_ok) ESL_SQFILE_FAIL(eslEFORMAT, sqfp, "Unexpected EOF; file truncated?");
       if ((status = sqfp->parse_end(sqfp, sq)) != eslOK) return status;
     }
   else if (status == eslEOD)
@@ -3585,11 +3937,17 @@ parse_taxid(const char *s, const char *prefix, int32_t *ret_taxid)
 /* sqfile_errmsg()
  *
  * Format a parse error message into <sqfp->errbuf>, printf()-style,
- * prefixed by "Line <n>: " if <sqfp->linenumber> is known (it's -1
- * if unknown, after repositioning in the file with
- * esl_sqfile_Position()). Used by the ESL_SQFILE_FAIL() and
- * ESL_SQFILE_XFAIL() macros. Calls esl_fail(), like ESL_FAIL() does,
- * so a debugging breakpoint in esl_fail() works here too.
+ * followed by where the error is: " at line: <n>" if
+ * <sqfp->linenumber> is known, else " at byte offset: <n>", the
+ * 0-based offset of the parser's current position in the input. The
+ * line number is unknown (-1) after repositioning with
+ * esl_sqfile_Position() anywhere but the start of the input, and in
+ * a chunk parser for any chunk but the first (see
+ * esl_sqfile_ReadChunk()).
+ *
+ * Used by the ESL_SQFILE_FAIL() and ESL_SQFILE_XFAIL() macros. Calls
+ * esl_fail(), like ESL_FAIL() does, so a debugging breakpoint in
+ * esl_fail() works here too.
  */
 static void
 sqfile_errmsg(ESL_SQFILE *sqfp, const char *format, ...)
@@ -3601,15 +3959,60 @@ sqfile_errmsg(ESL_SQFILE *sqfp, const char *format, ...)
   vsnprintf(msg, eslERRBUFSIZE, format, ap);
   va_end(ap);
 
-  if (sqfp->linenumber > 0) esl_fail(sqfp->errbuf, "Line %" PRId64 ": %s", sqfp->linenumber, msg);
-  else                      esl_fail(sqfp->errbuf, "%s", msg);
+  if (sqfp->linenumber > 0) esl_fail(sqfp->errbuf, "%s at line: %" PRId64,        msg, sqfp->linenumber);
+  else                      esl_fail(sqfp->errbuf, "%s at byte offset: %" PRId64, msg, (int64_t) (sqfp->boff + sqfp->bpos));
 }
 /*-------- end, internal functions (all formats)  ---------------*/
 
 
+/*****************************************************************
+ * 10. Internal functions (chunked parallel input)
+ *****************************************************************/
+
+/* chunk_grow()
+ * Make sure <chu> has room for at least <nmin> bytes, reallocating
+ * by doubling if needed. The contents of <chu->mem> are preserved.
+ * Returns <eslOK> on success. Throws <eslEMEM> on allocation failure.
+ */
+static int
+chunk_grow(ESL_SQFILE_CHUNK *chu, int64_t nmin)
+{
+  int64_t newalloc;
+  int     status;
+
+  if (nmin > chu->nalloc)
+    {
+      newalloc = ESL_MAX(nmin, 2 * chu->nalloc);
+      ESL_REALLOC(chu->mem, newalloc);
+      chu->nalloc = newalloc;
+    }
+  return eslOK;
+
+ ERROR:
+  return status;
+}
+
+/* chunk_append()
+ * Append <n> bytes from <s> to the raw input in <chu>.
+ * Returns <eslOK> on success. Throws <eslEMEM> on allocation failure.
+ */
+static int
+chunk_append(ESL_SQFILE_CHUNK *chu, const char *s, int64_t n)
+{
+  int status;
+
+  if ((status = chunk_grow(chu, chu->n + n)) != eslOK) return status;
+  memcpy(chu->mem + chu->n, s, n);
+  chu->n += n;
+  return eslOK;
+}
+/*------ end, internal functions, chunked parallel input --------*/
+
+
+
 
 /*****************************************************************
- * 9. Internal functions (FASTA)
+ * 11. Internal functions (FASTA)
  *****************************************************************/
 
 static void
@@ -3619,6 +4022,7 @@ config_fasta(ESL_SQFILE *sqfp)
   sqfp->eof_is_ok    = TRUE;
   sqfp->parse_header = &header_fasta;
   sqfp->parse_end    = &end_fasta;
+  sqfp->recstart     = ">";
 }
 
 static void
@@ -3791,7 +4195,7 @@ end_fasta(ESL_SQFILE *sqfp, ESL_SQ *sq)
 
 
 /*****************************************************************
- * 10. Internal functions (EMBL)
+ * 12. Internal functions (EMBL)
  *****************************************************************/ 
 /* EMBL flat file sequence format.
  *    https://ena-docs.readthedocs.io/en/latest/submit/fileprep/sequence-flatfile.html
@@ -3816,6 +4220,7 @@ config_embl(ESL_SQFILE *sqfp)
   sqfp->eof_is_ok         = FALSE;/* records end with // */
   sqfp->parse_header      = &header_embl;
   sqfp->parse_end         = &end_embl;
+  sqfp->recstart          = "ID   ";
 }
 
 static void
@@ -4004,7 +4409,7 @@ end_embl(ESL_SQFILE *sqfp, ESL_SQ *sq)
 
 
 /*****************************************************************
- * 11. Internal functions (UniProt)
+ * 13. Internal functions (UniProt)
  *****************************************************************/
 
 /* UniProtKB flatfiles (Swiss-Prot and TrEMBL .dat files).
@@ -4027,6 +4432,7 @@ config_uniprot(ESL_SQFILE *sqfp)
   sqfp->eof_is_ok         = FALSE;   
   sqfp->parse_header      = &header_uniprot;
   sqfp->parse_end         = &end_embl;
+  sqfp->recstart          = "ID   ";
 }
 
 /* header_uniprot()
@@ -4352,7 +4758,7 @@ uniprot_gene(char *gn)
 
 
 /*****************************************************************
- * 12. Internal functions (GenBank) 
+ * 14. Internal functions (GenBank) 
  *****************************************************************/ 
 /* NCBI GenBank sequence database format.
  * See GenBank release notes; for example,
@@ -4366,6 +4772,7 @@ config_genbank(ESL_SQFILE *sqfp)
   sqfp->eof_is_ok         = FALSE;/* records end with //  */
   sqfp->parse_header      = &header_genbank;
   sqfp->parse_end         = &end_genbank;
+  sqfp->recstart          = "LOCUS   ";
 }
 
 static void
@@ -4489,7 +4896,7 @@ end_genbank(ESL_SQFILE *sqfp, ESL_SQ *sq)
 
 
 /*****************************************************************
- * 13. Internal functions (daemon)
+ * 15. Internal functions (daemon)
  *****************************************************************/
 
 /* Special case FASTA format where each sequence is terminated with "//".
@@ -4508,6 +4915,7 @@ config_daemon(ESL_SQFILE *sqfp)
   sqfp->eof_is_ok    = FALSE;
   sqfp->parse_header = &header_fasta;
   sqfp->parse_end    = &end_daemon;
+  sqfp->recstart     = NULL;   // daemon format is for streamed queries; it can't be read in chunks
 }
 
 static void
@@ -4567,7 +4975,7 @@ end_daemon(ESL_SQFILE *sqfp, ESL_SQ *sq)
 
 
 /*****************************************************************
- * 14. Internal functions (hmmpgmd)
+ * 16. Internal functions (hmmpgmd)
  *****************************************************************/
 
 static int
@@ -4598,11 +5006,12 @@ fileheader_hmmpgmd(ESL_SQFILE *sqfp)
 
 
 /*****************************************************************
- * 15. Benchmark driver
+ * 17. Benchmark driver
  *****************************************************************/ 
 #ifdef eslSQFILE_BENCHMARK
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "easel.h"
 #include "esl_getopts.h"
@@ -4617,6 +5026,7 @@ static ESL_OPTIONS options[] = {
   { "-B",        eslARG_INT,  "65536",  NULL, NULL,  NULL,  NULL,     NULL, "buffer size for fread() test",                       0 },
   { "-C",        eslARG_INT,    "100",  NULL, NULL,  NULL,  NULL,     NULL, "context size for ReadWindow()",                      0 },
   { "-W",        eslARG_INT, "262144",  NULL, NULL,  NULL,  NULL,     NULL, "window size for ReadWindow()",                       0 },
+  { "-N",        eslARG_INT,"1048576",  NULL,"n>0",  NULL,  NULL,     NULL, "chunk size (bytes) for ReadChunk()",                 0 },
   { "-2",        eslARG_NONE,   FALSE,  NULL, NULL,  NULL,  NULL,"--amino", "with ReadWindow(), do both strands",                 0 },
   { "--format",  eslARG_STRING,  NULL,  NULL, NULL,  NULL,  NULL,     NULL, "assert <seqfile> is in format <s>",                  0 },
   { "--amino",   eslARG_NONE,   FALSE,  NULL, NULL,  NULL,  NULL,  "--dna", "use digital mode + protein alphabet, not text mode", 0 },
@@ -4625,6 +5035,8 @@ static ESL_OPTIONS options[] = {
 };
 static char usage[]  = "[-options] <seqfile>";
 static char banner[] = "benchmark driver for sqfile module";
+
+#define BENCHMARK_BLOCKSIZE 1000   // same as HMMER's BLOCK_SIZE for ReadBlock() in phmmer, hmmsearch
 
 static void
 benchmark_fread(const char *filename, int bufsize, int64_t *ret_filesize)
@@ -4655,7 +5067,10 @@ main(int argc, char **argv)
   ESL_STOPWATCH *w        = esl_stopwatch_Create();
   ESL_ALPHABET  *abc      = NULL;
   ESL_SQ        *sq       = NULL;
+  ESL_SQ_BLOCK  *blk      = NULL;
   ESL_SQFILE    *sqfp     = NULL;
+  ESL_SQFILE    *chunkfp  = NULL;
+  ESL_SQFILE_CHUNK *chu   = NULL;
   char          *filename = esl_opt_GetArg(go, 1);
   int            format   = eslSQFILE_UNKNOWN;
   int            bufsize  = esl_opt_GetInteger(go, "-B");
@@ -4663,17 +5078,30 @@ main(int argc, char **argv)
   int            W        = esl_opt_GetInteger(go, "-W");
   int            do_crick = esl_opt_GetBoolean(go, "-2");
   int            do_warm  = esl_opt_GetBoolean(go, "-w");
+  int64_t        nbytes   = esl_opt_GetInteger(go, "-N");
   int64_t        nseq;
   int64_t        nres;
   int64_t        filesize;
   int            which;
+  int            i;
   int            status;
 
+  /* For the ReadChunk() benchmarks, the <nseq> column is the number
+   * of chunks, except for "ReadChunk()+Read():", where it's the
+   * number of sequences parsed from them. <nres> is the number of
+   * bytes read for "ReadChunk():", and the number of residues for
+   * "ReadChunk()+Read():". The ReadChunk() benchmarks run
+   * single-threaded; they measure the serial cost of reading chunks
+   * (done by one thread at a time), and the total overhead of chunking.
+   */
   static const char *benchmark[] = {
     "fread():",
     "Read():",
     "ReadWindow():",
     "ReadInfo():",
+    "ReadBlock():",
+    "ReadChunk():",
+    "ReadChunk()+Read():",
   };
   int nbenchmark = sizeof(benchmark) / sizeof(benchmark[0]);
 
@@ -4685,7 +5113,7 @@ main(int argc, char **argv)
   if      (esl_opt_GetBoolean(go, "--amino")) abc = esl_alphabet_Create(eslAMINO);
   else if (esl_opt_GetBoolean(go, "--dna"))   abc = esl_alphabet_Create(eslDNA);
 
-  printf("%-15s %7s %7s %7s %7s %15s %15s\n",
+  printf("%-20s %7s %7s %7s %7s %15s %15s\n",
          "which", "real", "user", "sys", "GB/sec", "nseq", "nres");
   fflush(stdout);
 
@@ -4711,6 +5139,22 @@ main(int argc, char **argv)
         } else {
           if (esl_sqfile_Open(filename, format, NULL, &sqfp) != eslOK) esl_fatal("failed to open %s", filename);          
           sq = esl_sq_Create();
+        }
+
+        if (which == 4) {
+          blk = (abc ? esl_sq_CreateDigitalBlock(BENCHMARK_BLOCKSIZE, abc) : esl_sq_CreateBlock(BENCHMARK_BLOCKSIZE));
+          if (! blk) esl_fatal("failed to create sequence block");
+        }
+
+        if (which >= 5) {
+          if (! esl_sqfile_IsChunkable(sqfp)) {
+            printf("%-20s %7s (%s format can't be read in chunks)\n", benchmark[which], "-", esl_sqfile_DecodeFormat(sqfp->format));
+            esl_sqfile_Close(sqfp);
+            esl_sq_Destroy(sq);
+            continue;
+          }
+          if ((chu = esl_sqfile_CreateChunk()) == NULL)                     esl_fatal("failed to create chunk");
+          if (which == 6 && esl_sqfile_CreateChunkParser(sqfp, &chunkfp) != eslOK) esl_fatal("failed to create chunk parser");
         }
       }
 
@@ -4750,11 +5194,36 @@ main(int argc, char **argv)
             { nseq++; nres += sq->L; esl_sq_Reuse(sq); }
           if (status != eslEOF) esl_fatal("ReadInfo() failed: %s", esl_sqfile_GetErrorBuf(sqfp));
         }
-      // TODO: add section for esl_sqfile_ReadBlock()
+      else if (which == 4)
+        {
+          while ((status = esl_sqfile_ReadBlock(sqfp, blk, -1, -1, FALSE, FALSE)) == eslOK)
+            {
+              for (i = 0; i < blk->count; i++)
+                { nseq++; nres += blk->list[i].L; esl_sq_Reuse(blk->list + i); }
+            }
+          if (status != eslEOF) esl_fatal("ReadBlock() failed: %s", esl_sqfile_GetErrorBuf(sqfp));
+        }
+      else if (which == 5)
+        {
+          while ((status = esl_sqfile_ReadChunk(sqfp, nbytes, chu)) == eslOK)
+            { nseq++; nres += chu->n; }
+          if (status != eslEOF) esl_fatal("ReadChunk() failed");
+        }
+      else if (which == 6)
+        {
+          while ((status = esl_sqfile_ReadChunk(sqfp, nbytes, chu)) == eslOK)
+            {
+              if (esl_sqfile_SetChunk(chunkfp, chu) != eslOK) esl_fatal("SetChunk() failed");
+              while ((status = esl_sqfile_Read(chunkfp, sq)) == eslOK)
+                { nseq++; nres += sq->L; esl_sq_Reuse(sq); }
+              if (status != eslEOF) esl_fatal("Read() of chunk failed: %s", esl_sqfile_GetErrorBuf(chunkfp));
+            }
+          if (status != eslEOF) esl_fatal("ReadChunk() failed");
+        }
 
       esl_stopwatch_Stop(w); 
 
-      printf("%-15s %7.2f %7.2f %7.2f %7.2f %15" PRId64 " %15" PRId64 "\n",
+      printf("%-20s %7.2f %7.2f %7.2f %7.2f %15" PRId64 " %15" PRId64 "\n",
              benchmark[which], w->elapsed, w->user, w->sys, 
              filesize / w->elapsed / 1.0e9,
              nseq, nres);
@@ -4763,6 +5232,9 @@ main(int argc, char **argv)
       if (which > 0) {
         esl_sqfile_Close(sqfp);
         esl_sq_Destroy(sq);
+        esl_sq_DestroyBlock(blk);        blk     = NULL;
+        esl_sqfile_Close(chunkfp);       chunkfp = NULL;   // Close(), DestroyChunk() are no-ops on NULL
+        esl_sqfile_DestroyChunk(chu);    chu     = NULL;
       }
     }
 
@@ -4777,7 +5249,7 @@ main(int argc, char **argv)
 
 
 /*****************************************************************
- * 16. Unit tests
+ * 18. Unit tests
  *****************************************************************/ 
 #ifdef eslSQFILE_TESTDRIVE
 
@@ -5704,17 +6176,29 @@ utest_fasta_comments(ESL_ALPHABET *abc)
 }
 
 
+/* errbuf_endswith()
+ * Return TRUE if parse error message <errbuf> ends with <sfx>, such
+ * as " at line: 10" or " at byte offset: 57".
+ */
+static int
+errbuf_endswith(const char *errbuf, const char *sfx)
+{
+  size_t n = strlen(errbuf);
+  size_t m = strlen(sfx);
+  return (n >= m && strcmp(errbuf + n - m, sfx) == 0);
+}
+
 /* utest_linenumbers()
  *
- * Check that parse errors correctly report the line number where
- * the parse failure occurred.
- *
+ * Check that parse errors correctly report the line number where the
+ * parse failure occurred; or, if the line number is unknown, the byte
+ * offset.
  */
 static void
 utest_linenumbers(ESL_ALPHABET *abc)
 {
   char          msg[256];
-  char          prefix[32];
+  char          sfx[64];
   char          tmpfile[32];
   ESL_SQFILE   *sqfp = NULL;
   ESL_SQ       *sq   = NULL;
@@ -5797,10 +6281,10 @@ utest_linenumbers(ESL_ALPHABET *abc)
                               break;
               }
             }
-          snprintf(prefix, 32, "Line %d: ", test[i].expected_line);
-          if (status           != eslEFORMAT)                       esl_fatal(msg);
-          if (sqfp->linenumber != test[i].expected_line)            esl_fatal(msg);
-          if (strncmp(sqfp->errbuf, prefix, strlen(prefix))  != 0) esl_fatal(msg);
+          snprintf(sfx, 64, " at line: %d", test[i].expected_line);
+          if (status           != eslEFORMAT)                 esl_fatal(msg);
+          if (sqfp->linenumber != test[i].expected_line)      esl_fatal(msg);
+          if (! errbuf_endswith(sqfp->errbuf, sfx))           esl_fatal(msg);
 
           esl_sq_Destroy(sq);
           esl_sqfile_Close(sqfp);
@@ -5809,7 +6293,8 @@ utest_linenumbers(ESL_ALPHABET *abc)
 
   /* Test 0 (FASTA) and test 4 (EMBL), where the 2nd record has a bad residue:
    * after reading the 1st record and positioning back to the start, the line number is right;
-   * after positioning to the 2nd record, the line number is unknown, and there's no "Line" prefix on messages.
+   * after positioning to the 2nd record, the line number is unknown, and messages give the byte offset
+   * of the bad residue instead.
    */
   for (i = 0; i <= 4; i += 4)
     {
@@ -5828,7 +6313,8 @@ utest_linenumbers(ESL_ALPHABET *abc)
       if (esl_sqfile_Position(sqfp, (off_t) (strstr(test[i].data + 1, (i == 0 ? ">seq2" : "ID   SEQ2")) - test[i].data)) != eslOK) esl_fatal(msg);
       if (esl_sqfile_Read(sqfp, sq)         != eslEFORMAT) esl_fatal(msg);
       if (sqfp->linenumber                  != -1)         esl_fatal(msg);
-      if (strncmp(sqfp->errbuf, "Line", 4)  == 0)          esl_fatal(msg);
+      snprintf(sfx, 64, " at byte offset: %d", (int) (strchr(test[i].data, '@') - test[i].data));
+      if (! errbuf_endswith(sqfp->errbuf, sfx))           esl_fatal("%s\n  got: %s\n  expected suffix: %s", msg, sqfp->errbuf, sfx);
       esl_sq_Destroy(sq);
       esl_sqfile_Close(sqfp);
       remove(tmpfile);
@@ -6680,13 +7166,584 @@ utest_buffer_edges(ESL_RANDOMNESS *r, ESL_ALPHABET *abc)
   free(data);
 }
 
+/* Unit tests for chunked input: esl_sqfile_ReadChunk(),
+ * esl_sqfile_CreateChunkParser(), and esl_sqfile_SetChunk().
+ *
+ * Each test reads a file serially with esl_sqfile_Read() to get the
+ * expected records, then reads it in chunks, and checks that parsing
+ * the chunks gives the same records in the same order, with the same
+ * input offsets.
+ */
+
+/* chunktest_read_serial()
+ * Read all the records in <tmpfile> with esl_sqfile_Read(), into a
+ * new array <*ret_sqs> of <*ret_nseq> sequences. Return the status
+ * of the last Read(): <eslEOF> normally, or <eslEFORMAT>, in which
+ * case copy the error message to <opt_errbuf> if it's non-NULL.
+ */
+static int
+chunktest_read_serial(ESL_ALPHABET *abc, char *tmpfile, int format, ESL_SQ ***ret_sqs, int *ret_nseq, char *opt_errbuf)
+{
+  ESL_SQFILE *sqfp   = NULL;
+  ESL_SQ    **sqs    = NULL;
+  int         nalloc = 16;
+  int         nseq   = 0;
+  int         status;
+
+  if ((sqs = malloc(sizeof(ESL_SQ *) * nalloc)) == NULL)          esl_fatal("malloc failed");
+  if (esl_sqfile_OpenDigital(abc, tmpfile, format, NULL, &sqfp) != eslOK) esl_fatal("chunked input utest: failed to open %s", tmpfile);
+  while (1)
+    {
+      if (nseq == nalloc) {
+        nalloc *= 2;
+        if ((sqs = realloc(sqs, sizeof(ESL_SQ *) * nalloc)) == NULL) esl_fatal("realloc failed");
+      }
+      if ((sqs[nseq] = esl_sq_CreateDigital(abc)) == NULL) esl_fatal("allocation failed");
+      if ((status = esl_sqfile_Read(sqfp, sqs[nseq])) != eslOK) break;
+      nseq++;
+    }
+  esl_sq_Destroy(sqs[nseq]);
+  if (opt_errbuf) strcpy(opt_errbuf, esl_sqfile_GetErrorBuf(sqfp));
+  esl_sqfile_Close(sqfp);
+
+  *ret_sqs  = sqs;
+  *ret_nseq = nseq;
+  return status;
+}
+
+static void
+chunktest_free_sqs(ESL_SQ **sqs, int nseq)
+{
+  int i;
+  for (i = 0; i < nseq; i++) esl_sq_Destroy(sqs[i]);
+  free(sqs);
+}
+
+/* chunktest_compare()
+ * Compare <sq> to the expected <exp>, including input offsets.
+ */
+static void
+chunktest_compare(ESL_SQ *sq, ESL_SQ *exp, const char *msg)
+{
+  if (esl_sq_Compare(sq, exp) != eslOK) esl_fatal("%s: record %s differs", msg, exp->name);
+  if (sq->roff != exp->roff || sq->hoff != exp->hoff || sq->doff != exp->doff || sq->eoff != exp->eoff)   // esl_sq_Compare() skips any that are -1
+    esl_fatal("%s: offsets differ for record %s", msg, exp->name);
+}
+
+/* chunktest_read_chunks()
+ * Read the rest of open <sqfp> in chunks of at least <nbytes>, parse
+ * each with a chunk parser, and compare each record to the expected
+ * ones, starting at <exp[*idx]>; advance <*idx> past each one. Also
+ * check that chunks are contiguous, and that only the last chunk is
+ * shorter than <nbytes>. Return the status of the last parse: <eslEOF> normally,
+ * or <eslEFORMAT>, with the error message copied to <opt_errbuf> if
+ * it's non-NULL.
+ */
+static int
+chunktest_read_chunks(ESL_SQFILE *sqfp, int64_t nbytes, ESL_SQ **exp, int nexp, int *idx, char *opt_errbuf, const char *msg)
+{
+  ESL_SQFILE_CHUNK *chu       = esl_sqfile_CreateChunk();
+  ESL_SQFILE       *chunkfp   = NULL;
+  ESL_SQ           *sq        = esl_sq_CreateDigital(sqfp->abc);
+  off_t             nextoff   = -1;
+  int               was_short = FALSE;
+  int               status;
+
+  if (chu == NULL || sq == NULL)                           esl_fatal("%s: allocation failed", msg);
+  if (esl_sqfile_CreateChunkParser(sqfp, &chunkfp) != eslOK) esl_fatal("%s: CreateChunkParser() failed", msg);
+
+  while ((status = esl_sqfile_ReadChunk(sqfp, nbytes, chu)) == eslOK)
+    {
+      if (was_short)          esl_fatal("%s: a chunk shorter than <nbytes> wasn't the last one", msg);
+      if (chu->n < nbytes)    was_short = TRUE;
+      if (nextoff != -1 && chu->offset != nextoff) esl_fatal("%s: chunks aren't contiguous", msg);
+      nextoff = chu->offset + chu->n;
+
+      if (esl_sqfile_SetChunk(chunkfp, chu) != eslOK) esl_fatal("%s: SetChunk() failed", msg);
+      while ((status = esl_sqfile_Read(chunkfp, sq)) == eslOK)
+        {
+          if (*idx >= nexp) esl_fatal("%s: more records than expected", msg);
+          chunktest_compare(sq, exp[*idx], msg);
+          (*idx)++;
+          esl_sq_Reuse(sq);
+        }
+      if (status != eslEOF) break;   // a parse error: return it to the caller
+    }
+  if (status != eslEOF && status != eslEFORMAT) esl_fatal("%s: unexpected status %d", msg, status);
+  if (opt_errbuf) strcpy(opt_errbuf, (status == eslEFORMAT ? esl_sqfile_GetErrorBuf(chunkfp) : ""));
+
+  esl_sqfile_Close(chunkfp);
+  esl_sqfile_DestroyChunk(chu);
+  esl_sq_Destroy(sq);
+  return status;
+}
+
+/* chunktest_open()
+ * Open <tmpfile> in <format> with digital alphabet <abc>: either as a
+ * file (<smode> 0), or as a nonseekable stream from a `cat` pipe
+ * (<smode> 1), which returns <*ret_pfp> for the caller to pclose().
+ */
+static ESL_SQFILE *
+chunktest_open(ESL_ALPHABET *abc, char *tmpfile, int format, int smode, FILE **ret_pfp, const char *msg)
+{
+  ESL_SQFILE *sqfp = NULL;
+  FILE       *pfp  = NULL;
+
+  if (smode == 0) {
+    if (esl_sqfile_OpenDigital(abc, tmpfile, format, NULL, &sqfp) != eslOK) esl_fatal("%s: open failed", msg);
+  } else {
+    if ((pfp = open_test_stream(tmpfile, 1, NULL, 0))     == NULL)  esl_fatal("%s: popen failed", msg);
+    if (esl_sqfile_OpenStream(pfp, NULL, format, &sqfp) != eslOK)  esl_fatal("%s: OpenStream failed", msg);
+    if (esl_sqfile_SetDigital(sqfp, abc)                != eslOK)  esl_fatal("%s: SetDigital failed", msg);
+  }
+  *ret_pfp = pfp;
+  return sqfp;
+}
+
+/* chunktest_write_seqlines()
+ * Write <n> residues of <text> as EMBL (<is_genbank> FALSE) or GenBank sequence lines.
+ */
+static void
+chunktest_write_seqlines(FILE *fp, const char *text, int64_t n, int is_genbank)
+{
+  int64_t pos, k;
+
+  for (pos = 0; pos < n; pos += 60)
+    {
+      if (is_genbank) fprintf(fp, "%9" PRId64, pos+1);
+      else            fputs("    ", fp);
+      for (k = pos; k < n && k < pos+60; k += 10)
+        fprintf(fp, " %.*s", (int) ESL_MIN(10, n-k), text+k);
+      if (! is_genbank) fprintf(fp, "  %" PRId64, ESL_MIN(n, pos+60));
+      fputc('\n', fp);
+    }
+}
+
+/* chunktest_write_file()
+ * Write the <N> sequences in <sqarr> to a new tmpfile in <format>,
+ * with things that a chunk boundary must not break: blank lines
+ * between records, zero-length records, and for FASTA, leading ;
+ * comment lines, ragged and space-led sequence lines, records that
+ * start with a > in the middle of a line or after spaces. A GenBank
+ * file starts with a file header. Maybe leave off the final
+ * newline. If <dos> is TRUE, use \r\n line endings. The name of the
+ * new file is left in <tmpfile>.
+ */
+static void
+chunktest_write_file(ESL_RANDOMNESS *r, ESL_SQ **sqarr, int N, int format, int dos, char *tmpfile)
+{
+  FILE     *fp   = NULL;
+  char     *text = NULL;
+  char     *mem  = NULL;
+  esl_pos_t nmem;
+  esl_pos_t x;
+  int64_t   n, pos, w;
+  int       i;
+
+  strcpy(tmpfile, "esltmpXXXXXX");
+  if (esl_tmpfile_named(tmpfile, &fp) != eslOK) esl_fatal("failed to make tmpfile");
+
+  if (format == eslSQFILE_HMMPGMD)                             fprintf(fp, "#%d %d 1 1 1\n", N, N);
+  if (format == eslSQFILE_GENBANK)                             fputs("GBTEST.SEQ          Genetic Sequence Data Bank\n                         25 December 2026\n\n    test file header\n\n", fp);
+  if (format == eslSQFILE_FASTA && esl_rnd_Roll(r, 2) == 0)    fputs(";a comment\n;another comment\n\n", fp);
+
+  for (i = 0; i < N; i++)
+    {
+      n = sqarr[i]->n;
+      if ((text = realloc(text, sizeof(char) * (n+1))) == NULL) esl_fatal("realloc failed");
+      esl_dsq_Textize(sqarr[i]->abc, sqarr[i]->dsq, n, text);
+
+      switch (format) {
+      case eslSQFILE_FASTA:
+      case eslSQFILE_HMMPGMD:
+        if (esl_rnd_Roll(r, 10) == 0) fputs("  ", fp);       // a record start after spaces isn't a chunk boundary
+        fprintf(fp, ">%s", sqarr[i]->name);
+        if (sqarr[i]->desc[0] != '\0') fprintf(fp, " %s", sqarr[i]->desc);
+        fputc('\n', fp);
+        for (pos = 0; pos < n; pos += w)
+          {
+            w = 1 + esl_rnd_Roll(r, 80);
+            if (esl_rnd_Roll(r, 10) == 0) fputc(' ', fp);
+            fprintf(fp, "%.*s", (int) ESL_MIN(w, n-pos), text+pos);
+            if (pos + w < n && esl_rnd_Roll(r, 20) == 0) fprintf(fp, ">mid%d\n", i);   // a midline > starts a new record
+            else fputc('\n', fp);
+          }
+        break;
+
+      case eslSQFILE_EMBL:
+        fprintf(fp, "ID   seq%d; SV 1; linear; DNA; STD; UNC; %" PRId64 " BP.\n", i, n);
+        fprintf(fp, "AC   X%05d;\n", i);
+        fprintf(fp, "DE   test sequence %d\n", i);
+        fprintf(fp, "SQ   Sequence %" PRId64 " BP;\n", n);
+        chunktest_write_seqlines(fp, text, n, FALSE);
+        fputs("//\n", fp);
+        break;
+
+      case eslSQFILE_UNIPROT:
+        fprintf(fp, "ID   SEQ%d_TEST              Reviewed;         %" PRId64 " AA.\n", i, n);
+        fprintf(fp, "AC   P%05d;\n", i);
+        fprintf(fp, "DE   RecName: Full=test sequence %d;\n", i);
+        fprintf(fp, "SQ   SEQUENCE   %" PRId64 " AA;  1200 MW;  0000000000000000 CRC64;\n", n);
+        chunktest_write_seqlines(fp, text, n, FALSE);
+        fputs("//\n", fp);
+        break;
+
+      case eslSQFILE_GENBANK:
+        fprintf(fp, "LOCUS       seq%d               %" PRId64 " bp    DNA     linear   UNC 01-JAN-2000\n", i, n);
+        fprintf(fp, "DEFINITION  test sequence %d.\n", i);
+        fprintf(fp, "ACCESSION   AB%06d\n", i);
+        fprintf(fp, "VERSION     AB%06d.1\n", i);
+        fputs("ORIGIN\n", fp);
+        chunktest_write_seqlines(fp, text, n, TRUE);
+        fputs("//\n", fp);
+        break;
+
+      default: esl_fatal("chunktest_write_file(): no writer for that format");
+      }
+      while (esl_rnd_Roll(r, 5) == 0) fputc('\n', fp);       // blank lines between records
+    }
+  fclose(fp);
+
+  /* Rewrite the file, maybe without its final newline(s), and maybe with \r\n line endings. */
+  slurp_test_file(tmpfile, &mem, &nmem);
+  if (esl_rnd_Roll(r, 2) == 0) while (nmem > 1 && mem[nmem-1] == '\n') nmem--;
+  if ((fp = fopen(tmpfile, "w")) == NULL) esl_fatal("failed to rewrite tmpfile");
+  for (x = 0; x < nmem; x++) {
+    if (dos && mem[x] == '\n') fputc('\r', fp);
+    fputc(mem[x], fp);
+  }
+  fclose(fp);
+
+  free(mem);
+  free(text);
+}
+
+/* utest_chunked_files()
+ * Chunked input of randomized files in each chunkable format, with
+ * \n or \r\n line endings: with a range of chunk sizes; mixed with
+ * Read() and Position() calls; and from a nonseekable stream.
+ */
+static void
+utest_chunked_files(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, ESL_SQ **sqarr, int N)
+{
+  char        msg[256];
+  int         fmt[5]    = { eslSQFILE_FASTA, eslSQFILE_HMMPGMD, eslSQFILE_EMBL, eslSQFILE_UNIPROT, eslSQFILE_GENBANK };
+  int64_t     nbytes[8] = { 1, 2, 7, 100, 4096, eslSQFILE_READBUFSIZE, eslSQFILE_READBUFSIZE+1, 0 };   // last one is set to file size + 1
+  char        tmpfile[32];
+  ESL_SQFILE *sqfp      = NULL;
+  ESL_SQ     *sq        = esl_sq_CreateDigital(abc);
+  ESL_SQ    **exp       = NULL;
+  FILE       *pfp       = NULL;
+  char       *mem       = NULL;
+  esl_pos_t   nmem;
+  int         nexp;
+  int         f, dos, b, idx, k;
+
+  for (f = 0; f < 5; f++)
+    for (dos = 0; dos < 2; dos++)
+      {
+        snprintf(msg, 256, "chunked input utest failed (%s%s)", esl_sqfile_DecodeFormat(fmt[f]), dos ? ", \\r\\n" : "");
+        chunktest_write_file(r, sqarr, N, fmt[f], dos, tmpfile);
+        if (chunktest_read_serial(abc, tmpfile, fmt[f], &exp, &nexp, NULL) != eslEOF) esl_fatal("%s: serial read failed", msg);
+        slurp_test_file(tmpfile, &mem, &nmem);
+        free(mem);
+        nbytes[7] = nmem + 1;
+
+        /* Chunked reads at each chunk size */
+        for (b = 0; b < 8; b++)
+          {
+            sqfp = chunktest_open(abc, tmpfile, fmt[f], 0, &pfp, msg);
+            if (! esl_sqfile_IsChunkable(sqfp)) esl_fatal("%s: should be chunkable", msg);
+            idx = 0;
+            if (chunktest_read_chunks(sqfp, nbytes[b], exp, nexp, &idx, NULL, msg) != eslEOF) esl_fatal("%s: chunked read failed", msg);
+            if (idx != nexp) esl_fatal("%s: chunked read got %d records, not %d", msg, idx, nexp);
+            esl_sqfile_Close(sqfp);
+          }
+
+        /* Read() some records first, then read the rest in chunks;
+         * rewind and read it all in chunks again; rewind, read one
+         * chunk, and Read() the rest.
+         */
+        sqfp = chunktest_open(abc, tmpfile, fmt[f], 0, &pfp, msg);
+        for (idx = 0, k = nexp / 3; idx < k; idx++)
+          {
+            if (esl_sqfile_Read(sqfp, sq) != eslOK) esl_fatal("%s: Read() failed", msg);
+            chunktest_compare(sq, exp[idx], msg);
+            esl_sq_Reuse(sq);
+          }
+        if (chunktest_read_chunks(sqfp, 1000, exp, nexp, &idx, NULL, msg) != eslEOF || idx != nexp) esl_fatal("%s: Read() then chunks failed", msg);
+
+        if (esl_sqfile_Position(sqfp, 0) != eslOK) esl_fatal("%s: Position() failed", msg);
+        idx = 0;
+        if (chunktest_read_chunks(sqfp, 1000, exp, nexp, &idx, NULL, msg) != eslEOF || idx != nexp) esl_fatal("%s: chunks after rewind failed", msg);
+
+        if (esl_sqfile_Position(sqfp, 0) != eslOK) esl_fatal("%s: Position() failed", msg);
+        {
+          ESL_SQFILE_CHUNK *chu     = esl_sqfile_CreateChunk();
+          ESL_SQFILE       *chunkfp = NULL;
+
+          if (esl_sqfile_CreateChunkParser(sqfp, &chunkfp) != eslOK) esl_fatal(msg);
+          idx = 0;
+          if (esl_sqfile_ReadChunk(sqfp, 1000, chu)        != eslOK) esl_fatal(msg);
+          if (esl_sqfile_SetChunk(chunkfp, chu)            != eslOK) esl_fatal(msg);
+          while (esl_sqfile_Read(chunkfp, sq) == eslOK) { chunktest_compare(sq, exp[idx++], msg); esl_sq_Reuse(sq); }
+          while (esl_sqfile_Read(sqfp,    sq) == eslOK) { chunktest_compare(sq, exp[idx++], msg); esl_sq_Reuse(sq); }
+          if (idx != nexp) esl_fatal("%s: chunk then Read() failed", msg);
+          esl_sqfile_Close(chunkfp);
+          esl_sqfile_DestroyChunk(chu);
+        }
+        esl_sqfile_Close(sqfp);
+
+        /* Chunked read from a nonseekable stream: same records and offsets */
+#ifdef HAVE_POPEN
+        sqfp = chunktest_open(abc, tmpfile, fmt[f], 1, &pfp, msg);
+        idx  = 0;
+        if (chunktest_read_chunks(sqfp, 1000, exp, nexp, &idx, NULL, msg) != eslEOF || idx != nexp) esl_fatal("%s: chunked stream read failed", msg);
+        esl_sqfile_Close(sqfp);
+        pclose(pfp);
+#endif
+
+        chunktest_free_sqs(exp, nexp);
+        remove(tmpfile);
+      }
+  esl_sq_Destroy(sq);
+}
+
+/* utest_chunked_fixtures()
+ * Small hand-written files with awkward cases, read with every chunk
+ * size from 1 to the file size + 1, so a chunk boundary is attempted
+ * at every byte.
+ */
+static void
+utest_chunked_fixtures(ESL_ALPHABET *abc)
+{
+  char        msg[256];
+  struct { int fmt; const char *data; } fixture[] = {
+    { eslSQFILE_FASTA,   ";comment\n;another\n\n>a desc one\nACGT AC\n\nGT\n>b\n>c x\nAC>d y\nGT\n  >e\nAAAA\n>f\nCC" },
+    { eslSQFILE_HMMPGMD, "#4 4 1 1 1\n>a\nAC\n>b\n\n>c\nGT\n>d\n" },
+    { eslSQFILE_EMBL,    "\nID   s1; SV 1; linear; DNA; STD; UNC; 4 BP.\nSQ   Sequence 4 BP;\n     acgt  4\n//\n\n\n"
+                         "ID   s2; SV 1; linear; DNA; STD; UNC; 0 BP.\nSQ   Sequence 0 BP;\n//\n"
+                         "ID   s3; SV 1; linear; DNA; STD; UNC; 2 BP.\nSQ   Sequence 2 BP;\n     gt  2\n//" },
+    { eslSQFILE_GENBANK, "GBTEST.SEQ          Genetic Sequence Data Bank\n\n"
+                         "LOCUS       s1   4 bp    DNA     linear   UNC 01-JAN-2000\nORIGIN\n        1 acgt\n//\n"
+                         "LOCUS       s2   2 bp    DNA     linear   UNC 01-JAN-2000\nDEFINITION  two.\nORIGIN\n        1 gt\n//\n" },
+  };
+  int         nfixture = sizeof(fixture) / sizeof(fixture[0]);
+  char        tmpfile[32];
+  ESL_SQFILE *sqfp     = NULL;
+  ESL_SQ    **exp      = NULL;
+  FILE       *pfp      = NULL;
+  char       *mem      = NULL;
+  esl_pos_t   len;
+  int64_t     nbytes;
+  int         nexp, idx;
+  int         i, dos;
+
+  for (i = 0; i < nfixture; i++)
+    for (dos = 0; dos < 2; dos++)
+      {
+        snprintf(msg, 256, "chunked input fixture utest failed (%s fixture %d%s)", esl_sqfile_DecodeFormat(fixture[i].fmt), i, dos ? ", \\r\\n" : "");
+        write_test_file(tmpfile, fixture[i].data, dos);
+        if (chunktest_read_serial(abc, tmpfile, fixture[i].fmt, &exp, &nexp, NULL) != eslEOF) esl_fatal("%s: serial read failed", msg);
+        slurp_test_file(tmpfile, &mem, &len);
+        free(mem);
+
+        for (nbytes = 1; nbytes <= len+1; nbytes++)
+          {
+            sqfp = chunktest_open(abc, tmpfile, fixture[i].fmt, 0, &pfp, msg);
+            idx  = 0;
+            if (chunktest_read_chunks(sqfp, nbytes, exp, nexp, &idx, NULL, msg) != eslEOF) esl_fatal("%s: chunked read failed, nbytes=%" PRId64, msg, nbytes);
+            if (idx != nexp) esl_fatal("%s: chunked read got %d records, not %d; nbytes=%" PRId64, msg, idx, nexp, nbytes);
+            esl_sqfile_Close(sqfp);
+          }
+        chunktest_free_sqs(exp, nexp);
+        remove(tmpfile);
+      }
+}
+
+/* utest_stream_offsets()
+ *
+ * Record offsets read from a nonseekable stream (a `cat` pipe) are
+ * the same as from the file, across many input buffer refills.
+ * (Stream offsets used to restart near -1 at each refill, because
+ * ftello() returns -1 on a pipe.)
+ */
+static void
+utest_stream_offsets(ESL_ALPHABET *abc)
+{
+#ifdef HAVE_POPEN
+  char        msg[] = "stream offsets utest failed";
+  char        tmpfile[32];
+  ESL_SQ    **exp   = NULL;
+  ESL_SQ     *sq    = esl_sq_CreateDigital(abc);
+  ESL_SQFILE *sqfp  = NULL;
+  FILE       *fp    = NULL;
+  FILE       *pfp   = NULL;
+  int         nexp, i, j;
+
+  strcpy(tmpfile, "esltmpXXXXXX");
+  if (esl_tmpfile_named(tmpfile, &fp) != eslOK) esl_fatal(msg);
+  for (i = 0; i < 2000; i++)                   // ~280KB: several eslSQFILE_READBUFSIZE (64KB) refills
+    {
+      fprintf(fp, ">seq%d description %d\n", i, i);
+      for (j = 0; j < 2; j++) fprintf(fp, "ACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT\n");
+    }
+  fclose(fp);
+
+  if (chunktest_read_serial(abc, tmpfile, eslSQFILE_FASTA, &exp, &nexp, NULL) != eslEOF || nexp != 2000) esl_fatal(msg);
+  sqfp = chunktest_open(abc, tmpfile, eslSQFILE_FASTA, 1, &pfp, msg);
+  for (i = 0; esl_sqfile_Read(sqfp, sq) == eslOK; i++)
+    {
+      if (i >= nexp) esl_fatal(msg);
+      chunktest_compare(sq, exp[i], msg);
+      esl_sq_Reuse(sq);
+    }
+  if (i != nexp) esl_fatal(msg);
+  esl_sqfile_Close(sqfp);
+  pclose(pfp);
+  chunktest_free_sqs(exp, nexp);
+  esl_sq_Destroy(sq);
+  remove(tmpfile);
+#else
+  ESL_UNUSED(abc);
+#endif
+}
+
+/* utest_chunked_errors()
+ * A parse error in a chunk is reported as it is in a serial read,
+ * with the same message. Its location is a line number in the first
+ * chunk, where the chunk parser knows line numbers, and a byte offset
+ * in later chunks, where it doesn't. Settings from esl_sqfile_Ignore()
+ * carry over to the chunk parser. Daemon and MSA formats aren't
+ * chunkable.
+ */
+static void
+utest_chunked_errors(ESL_ALPHABET *abc)
+{
+  char        msg[]      = "chunked input error utest failed";
+  char        badfasta[] = ">a\nACGT\n>b\nAC!GT\n>c\nAC\n";
+  char        badembl[]  = "ID   s1; SV 1; linear; DNA; STD; UNC; 4 BP.\nSQ   Sequence 4 BP;\n     acgt  4\n"   // missing //
+                           "ID   s2; SV 1; linear; DNA; STD; UNC; 2 BP.\nSQ   Sequence 2 BP;\n     gt  2\n//\n";
+  char        daemon[]   = ">a\nACGT\n//\n";
+  char        sto[]      = "# STOCKHOLM 1.0\n\nseq1 ACGT\nseq2 ACGT\n//\n";
+  char        tmpfile[32];
+  char        errbuf1[eslERRBUFSIZE];
+  char        errbuf2[eslERRBUFSIZE];
+  char        sfx[64];
+  ESL_SQFILE *sqfp       = NULL;
+  ESL_SQ    **exp        = NULL;
+  ESL_SQ     *sq         = esl_sq_CreateDigital(abc);
+  FILE       *pfp        = NULL;
+  int         nexp, idx, smode;
+
+  /* An illegal character in FASTA: one big chunk gives the same message as a serial read; one-record chunks give eslEFORMAT too */
+  write_test_file(tmpfile, badfasta, FALSE);
+  if (chunktest_read_serial(abc, tmpfile, eslSQFILE_FASTA, &exp, &nexp, errbuf1) != eslEFORMAT) esl_fatal(msg);
+  if (nexp != 1) esl_fatal(msg);
+
+  sqfp = chunktest_open(abc, tmpfile, eslSQFILE_FASTA, 0, &pfp, msg);
+  idx  = 0;
+  if (chunktest_read_chunks(sqfp, 1000, exp, nexp, &idx, errbuf2, msg) != eslEFORMAT) esl_fatal(msg);
+  if (idx != 1 || strcmp(errbuf1, errbuf2) != 0) esl_fatal(msg);
+  if (! errbuf_endswith(errbuf2, " at line: 4"))  esl_fatal(msg);
+  esl_sqfile_Close(sqfp);
+
+  /* One-record chunks: the bad record is in the 2nd chunk, where the line number is unknown;
+   * the message gives the byte offset of the bad character instead, for a file or a stream.
+   */
+  snprintf(sfx, 64, " at byte offset: %d", (int) (strchr(badfasta, '!') - badfasta));
+  for (smode = 0; smode < 2; smode++)
+    {
+#ifndef HAVE_POPEN
+      if (smode == 1) continue;
+#endif
+      sqfp = chunktest_open(abc, tmpfile, eslSQFILE_FASTA, smode, &pfp, msg);
+      idx  = 0;
+      if (chunktest_read_chunks(sqfp, 1, exp, nexp, &idx, errbuf2, msg) != eslEFORMAT) esl_fatal(msg);
+      if (idx != 1)                           esl_fatal(msg);
+      if (! errbuf_endswith(errbuf2, sfx))    esl_fatal("%s\n  got: %s\n  expected suffix: %s", msg, errbuf2, sfx);
+      esl_sqfile_Close(sqfp);
+#ifdef HAVE_POPEN
+      if (smode == 1) pclose(pfp);
+#endif
+    }
+  chunktest_free_sqs(exp, nexp);
+
+  /* Ignoring the illegal character in the reader carries over to the chunk parser */
+  sqfp = chunktest_open(abc, tmpfile, eslSQFILE_FASTA, 0, &pfp, msg);
+  esl_sqfile_Ignore(sqfp, "!");
+  {
+    ESL_SQFILE_CHUNK *chu     = esl_sqfile_CreateChunk();
+    ESL_SQFILE       *chunkfp = NULL;
+    int               status;
+
+    if (esl_sqfile_CreateChunkParser(sqfp, &chunkfp) != eslOK) esl_fatal(msg);
+    idx = 0;
+    while (esl_sqfile_ReadChunk(sqfp, 1, chu) == eslOK)
+      {
+        if (esl_sqfile_SetChunk(chunkfp, chu) != eslOK) esl_fatal(msg);
+        while ((status = esl_sqfile_Read(chunkfp, sq)) == eslOK)
+          {
+            if (idx == 1 && (strcmp(sq->name, "b") != 0 || sq->n != 4)) esl_fatal(msg);
+            idx++;
+            esl_sq_Reuse(sq);
+          }
+        if (status != eslEOF) esl_fatal(msg);
+      }
+    if (idx != 3) esl_fatal(msg);
+    esl_sqfile_Close(chunkfp);
+    esl_sqfile_DestroyChunk(chu);
+  }
+  esl_sqfile_Close(sqfp);
+  remove(tmpfile);
+
+  /* EMBL record missing its // terminator: parse error, whether serial or chunked. Serial reading
+   * reports it at the next ID line (line 4); a one-record chunk ends before that line, so the
+   * chunk parser reports an unexpected EOF at its last line (line 3).
+   */
+  write_test_file(tmpfile, badembl, FALSE);
+  if (chunktest_read_serial(abc, tmpfile, eslSQFILE_EMBL, &exp, &nexp, errbuf1) != eslEFORMAT) esl_fatal(msg);
+  if (! errbuf_endswith(errbuf1, " at line: 4")) esl_fatal("%s\n  got: %s", msg, errbuf1);
+  sqfp = chunktest_open(abc, tmpfile, eslSQFILE_EMBL, 0, &pfp, msg);
+  idx  = 0;
+  if (chunktest_read_chunks(sqfp, 1, exp, nexp, &idx, errbuf2, msg) != eslEFORMAT) esl_fatal(msg);
+  if (! errbuf_endswith(errbuf2, " at line: 3")) esl_fatal("%s\n  got: %s", msg, errbuf2);
+  esl_sqfile_Close(sqfp);
+  chunktest_free_sqs(exp, nexp);
+  remove(tmpfile);
+
+  /* Chunkable or not */
+  write_test_file(tmpfile, daemon, FALSE);
+  if (esl_sqfile_OpenDigital(abc, tmpfile, eslSQFILE_DAEMON, NULL, &sqfp) != eslOK) esl_fatal(msg);
+  if (esl_sqfile_IsChunkable(sqfp))                                         esl_fatal(msg);
+  esl_sqfile_Close(sqfp);
+  if (esl_sqfile_OpenDigital(abc, tmpfile, eslSQFILE_FASTA, NULL, &sqfp)  != eslOK) esl_fatal(msg);
+  if (! esl_sqfile_IsChunkable(sqfp))                                       esl_fatal(msg);
+  {
+    ESL_SQFILE *chunkfp = NULL;
+    if (esl_sqfile_CreateChunkParser(sqfp, &chunkfp) != eslOK) esl_fatal(msg);
+    if (esl_sqfile_IsChunkable(chunkfp))                       esl_fatal(msg);   // a chunk parser can't itself be read in chunks
+    esl_sqfile_Close(chunkfp);
+  }
+  esl_sqfile_Close(sqfp);
+  remove(tmpfile);
+
+  write_test_file(tmpfile, sto, FALSE);
+  if (esl_sqfile_OpenDigital(abc, tmpfile, eslMSAFILE_STOCKHOLM, NULL, &sqfp) != eslOK) esl_fatal(msg);
+  if (esl_sqfile_IsChunkable(sqfp))                                             esl_fatal(msg);
+  esl_sqfile_Close(sqfp);
+  remove(tmpfile);
+
+  esl_sq_Destroy(sq);
+}
+
 #endif /*eslSQFILE_TESTDRIVE*/
 /*------------------ end, unit tests ----------------------------*/
 
 
 
 /*****************************************************************
- * 17. Test driver.
+ * 19. Test driver.
  *****************************************************************/
 
 #ifdef eslSQFILE_TESTDRIVE
@@ -6782,6 +7839,10 @@ main(int argc, char **argv)
   utest_inmap_options();
   utest_mode_mismatch();
   utest_buffer_edges(r, abc);
+  utest_chunked_files  (r, abc, sqarr, N);
+  utest_chunked_fixtures(abc);
+  utest_chunked_errors (abc);
+  utest_stream_offsets (abc);
 
   for (i = 0; i < N; i++) esl_sq_Destroy(sqarr[i]);
   free(sqarr);
@@ -6798,7 +7859,7 @@ main(int argc, char **argv)
 
 
 /*****************************************************************
- * 18. Examples
+ * 20. Examples
  *****************************************************************/
 
 /* Example 3: using esl_sqfile_Parse()

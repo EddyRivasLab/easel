@@ -33,7 +33,7 @@ typedef struct {
   esl_pos_t  pagesize;	          /* size of new <fp> reads. Guarantee: n-pos >= pagesize  */
 
   char     errmsg[eslERRBUFSIZE]; /* error message storage                                 */
-  enum esl_buffer_mode_e mode_is; /* mode (stdin, cmdpipe, file, allfile, mmap, string)    */
+  enum esl_buffer_mode_e mode_is; /* mode (stream, cmdpipe, file, string)                  */
 } ESL_BUFFER;
 
 

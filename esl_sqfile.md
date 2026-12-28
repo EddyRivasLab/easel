@@ -1,20 +1,19 @@
 # esl_sqfile - unaligned sequence file input/output
 
-The `sqfile` module handles unaligned sequence input from data files,
-such as FASTA files.
+The `sqfile` module handles unaligned sequence input from different
+sources (files, streams, memory) and in various formats (FASTA,
+UniProt, GenBank).
 
-`sqfile` can automatically recognize and parse several different
-file formats, including FASTA, UniProt, Genbank, DDBJ, and EMBL.
-Additionally, it can read individual unaligned sequences from multiple
-alignment files in several different formats, including Stockholm,
-Clustal, aligned FASTA, A3M, PSI-BLAST, and Phylip.
+In addition to unaligned sequence input formats, `sqfile` can read
+individual unaligned sequences sequentially from multiple sequence
+alignment files.
 
 Compared to other fast FASTA parsers including Heng Li's kseq,
 Helicase, Needletail, Paraseq, and RabbitFX, esl_sqfile's parser is
 slower (currently about 1.4x slower than kseq), but is more robust to
-allowing common variations and catching errors in FASTA files. For
-example, esl_sqfile rejects invalid characters, skips spaces and tabs
-in sequence lines, and accepts both lower and upper case residues.
+common variations and errors in user-provided files. For example,
+esl_sqfile rejects invalid characters, skips spaces and tabs in
+sequence lines, and accepts both lower and upper case residues.
 
 Sequences can be read from normal files, directly from a `stdin` pipe,
 or from `gzip`-compressed files.
@@ -188,4 +187,118 @@ Also, the OS must support the `popen()` system call (POSIX.2 compliant
 operating systems do). The `configure` script automatically checks
 this at compile-time and defines `HAVE_POPEN` appropriately.
 
+
+## reading in chunks, for parallel parsing
+
+`sqfile` has a retrofitted system for fast parallel sequence input,
+referred to as "chunking". Because this system was added on top of a
+lot of preexisting old code, the implementation is convoluted. Both
+`sq` and `sqfile` should be refactored from a clean slate at some
+point.  They've accumulated substantial technical debt.
+
+Parsing sequence records is cpu-intensive and expensive. Raw `fread()`
+delivers data much faster than that data can be parsed. In a
+multithreaded parallel program, it's advantageous to split reading and
+parsing: chunks of records are read serially at close to fread()
+speed, then parsed in parallel by workers. In a serial program, the
+same abstraction still works; it just has one reader and one parser.
+
+A "chunk" is a set of complete records. It's at least `nbytes` long, and
+ends at the first record start at or after its `nbytes`'th byte (or at
+the end of the input). A record start is a line that begins with the
+format's record prefix: `>` for FASTA, `ID   ` for UniProt and EMBL,
+`LOCUS   ` for GenBank and DDBJ. 
+
+Since chunks are always cut where the serial parser would start a new
+record anyway, parsing chunks separately gives the same records, with
+the same record offsets, as reading the input with
+`esl_sqfile_Read()`. A chunk size of about 1 MB is a reasonable
+default. 
+
+If a single record is bigger than `nbytes` (a chromosome, say), we
+grow the input buffer to accommodate it. This means that chunked input
+isn't currently designed for very long DNA sequences;
+`esl_sqfile_ReadWindow()` still uses an older, non-parallel strategy.
+In a future refactoring, I plan to add support for "continuation"
+chunks, allowing a chunk to be a prefix of a single continuing record,
+not just 1+ complete records. 
+
+In the existing `sqfile` implementation, `ESL_SQFILE` is both a reader
+and a parser. The chunking implementation works on top of this by
+having an `ESL_SQFILE` in the reader and a specialized second kind of
+`ESL_SQFILE` in the workers that's called a "chunk parser".  The
+program creates one chunk parser per worker, typically before starting
+the worker threads, with `esl_sqfile_CreateChunkParser(sqfp,
+&chunkfp)`.  The chunk parser copies the reader's format and input
+map, so the chunk parsers must be created only after the reader
+`ESL_SQFILE` has been fully configured, and all these `ESL_SQFILE`'s
+(reader and parsers) share a pointer to a single alphabet.  The chunk
+parser takes advantage of the fact that the legacy implementation
+already supported parsing records out of memory buffers.
+
+A worker calls `esl_sqfile_ReadChunk(sqfp, nbytes, chu)` to read the
+next chunk of raw, unparsed input from the open `ESL_SQFILE` reader
+into an `ESL_SQFILE_CHUNK`. The worker then hands the chunk to its
+parser with `esl_sqfile_SetChunk(chunkfp, chu)`. Subsequent
+`esl_sqfile_Read(chunkfp, sq)` calls return individual `ESL_SQ`
+records until `eslEOF`.
+
+In a threaded program, each worker thread owns one chunk, one chunk
+parser, and one `ESL_SQ`. The workers share the one open reader
+`sqfp`.  Access to the reader `sqfp` is controlled by a shared mutex;
+`esl_sqfile_ReadChunk(sqfp, nbytes, chu)` is serialized via this mutex
+so only one worker can be calling it at any given time. Thread safety
+is guaranteed by ownership, with the exception of the shared reader
+`ESL_SQFILE`; any call on the reader `ESL_SQFILE` while workers may be
+running, such as `esl_sqfile_Position()`, must hold the mutex.
+
+(I explored an alternative strategy where the reader maintains a queue
+of chunks that it pre-fills, handing full chunks to workers. This
+strategy makes input read-ahead explicit; workers get a prefilled
+chunk, rather than providing an empty one to the reader and waiting
+for it to be filled. Because the operating system does its own
+read-ahead on sequential inputs, this more complex strategy doesn't
+appear to be needed.)
+
+`esl_sqfile_IsChunkable(sqfp)` says whether chunked
+input can be used. All unaligned formats (except our legacy internal
+daemon format) support it. MSA inputs need to go through the original
+serial `esl_sqfile_Read()` path.
+
+Chunked input works on streams (stdin, pipes, `.gz` files) as well as
+files, because `esl_sqfile_ReadChunk()` only reads forward.
+`esl_sqfile_ReadChunk()`, `esl_sqfile_Read()`, and
+`esl_sqfile_Position()` calls on `sqfp` can be mixed: for example, a
+program can rewind a seekable input file with
+`esl_sqfile_Position(sqfp, 0)` and read the input in chunks again.
+
+The chunk parser borrows the chunk's memory, so the program must not
+reuse or free an `ESL_SQFILE_CHUNK` while its chunk parser is still
+parsing it. Call `esl_sqfile_SetChunk()` again for each new chunk; a
+chunk parser has no other state that carries over between chunks.
+
+### handling parse errors in chunks
+
+If there is a parse error in the input, we want to report the earliest
+one, just as a serial `esl_sqfile_Read()` loop would do; but even
+though the reader reads chunks in sequential order, workers may finish
+them out of order. This requires the program to use a little extra
+machinery for parse error handling. When any worker encounters any
+parse error, the program must stop issuing new chunks to workers,
+allow all workers to finish the chunks they are working on, and then
+if more than one chunk has a parse error, report the one for the chunk
+with the smallest offset.
+
+It is useful to report the line number on which the parse error
+occurred, so the user can see where the problem is. However, it is
+somewhat expensive to have the reader count newlines, so newline
+counting is in the parser; but since chunks are processed
+independently in parallel, absolute line numbers are only known for
+the first chunk.  On subsequent chunks, the chunked strategy only
+knows the byte offset where the parser detected the error.  An
+`esl_sqfile` parse error therefore ends with either " at line: <n>" or
+" at byte offset: <n>" (a 0-based offset in the input). Chances are
+that if a file has a formatting issue, that issue will appear early in
+the file, so line numbers will usually be reported; only an issue deep
+in the file will have to be reported as a bare byte offset.
 

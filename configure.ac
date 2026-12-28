@@ -488,13 +488,7 @@ AC_CHECK_HEADERS([sys/sysctl.h], [], [],
 ################################################################
 # 8. Checks for types
 ################################################################
-#    - Define WORDS_BIGENDIAN on bigendian platforms.
-#    - Make sure we have C99 exact-size integer types; 
-#      ssi uses 16, 32, and 64-bit ints, and we
-#      use 8-bit unsigned chars for digitized sequence.
-#    - Make sure we have off_t.
-#
-AC_C_BIGENDIAN
+
 AC_TYPE_INT8_T
 AC_TYPE_INT16_T
 AC_TYPE_INT32_T
@@ -513,6 +507,13 @@ AC_TYPE_OFF_T
 ################################################################
 # 10. Checks for compiler characteristics
 #################################################################
+
+# HMMER and Infernal configurations have specialized arguments to
+# AC_C_BIGENDIAN, in support of our vector code. Otherwise Easel just
+# needs WORD_BIGENDIAN defined (or not).
+# 
+AC_C_BIGENDIAN
+
 
 # __attribute__() tags on function declarations
 # HAVE_FUNC_ATTRIBUTE_NORETURN 
