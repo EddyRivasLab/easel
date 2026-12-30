@@ -66,6 +66,7 @@ static int  read_seq (ESL_SQFILE *sqfp, ESL_SQ *sq);
 static int  read_nres(ESL_SQFILE *sqfp, ESL_SQ *sq, int64_t nskip, int64_t nres, int64_t *opt_actual_nres);
 static int  check_sq_mode(const ESL_SQFILE *sqfp, const ESL_SQ *sq);
 static int  skip_whitespace(ESL_SQFILE *sqfp);
+static int  burn_window_eod(ESL_SQFILE *sqfp, ESL_SQ *tmpsq, int64_t start, int W);
 static int  convert_sq_to_msa(ESL_SQ *sq, ESL_MSA **ret_msa);
 static int  parse_taxid(const char *s, const char *prefix, int32_t *ret_taxid);
 static void sqfile_errmsg(ESL_SQFILE *sqfp, const char *format, ...);
@@ -1687,7 +1688,11 @@ esl_sqfile_ReadBlock(ESL_SQFILE *sqfp, ESL_SQ_BLOCK *sqBlock, int max_residues, 
                 { // Filled the block with a single very long window.
                   sqBlock->complete = FALSE; // default value, unless overridden below
                   status = skip_whitespace(sqfp);
-                  if ( status != eslOK ) { // either EOD or end of buffer (EOF) was reached before the next character was seen
+                  if      (status == eslEOD) { // the sequence ended exactly here: parse the end of its record, as a serial read would
+                    sqBlock->complete = TRUE;
+                    status = burn_window_eod(sqfp, tmpsq, sqBlock->list->start, max_residues);
+                  }
+                  else if (status == eslEOF) { // end of file was reached before the next character was seen
                     sqBlock->complete = TRUE;
                     status = eslOK;
                   }
@@ -1697,15 +1702,10 @@ esl_sqfile_ReadBlock(ESL_SQFILE *sqfp, ESL_SQ_BLOCK *sqBlock, int max_residues, 
               else
                 {
                   // Burn off EOD (see notes for similar entry ~25 lines below), then go fetch the next sequence
-                  esl_sq_Reuse(tmpsq);
-                  tmpsq->start =  sqBlock->list->start ;
-                  tmpsq->C = 0;
-                  status = esl_sqfile_ReadWindow(sqfp, 0, max_residues, tmpsq);
-                  if (status != eslEOD) {
+                  if ((status = burn_window_eod(sqfp, tmpsq, sqBlock->list->start, max_residues)) != eslOK) {
                     if (tmpsq != NULL) esl_sq_Destroy(tmpsq);
-                    return status; //surprising
+                    return status;
                   }
-                  //sqBlock->list->L = tmpsq->L;
                 }
             }
           else if (status == eslEOD)
@@ -1744,7 +1744,11 @@ esl_sqfile_ReadBlock(ESL_SQFILE *sqfp, ESL_SQ_BLOCK *sqBlock, int max_residues, 
               // a full window worth of sequence has been read; did we reach the end of the final sequence in the block?
               sqBlock->complete = FALSE; // default value, unless overridden below
               status = skip_whitespace(sqfp);
-              if ( status != eslOK ) { // either EOD or end of buffer (EOF) was reached before the next character was seen
+              if      (status == eslEOD) { // the sequence ended exactly here: parse the end of its record, as a serial read would
+                sqBlock->complete = TRUE;
+                status = burn_window_eod(sqfp, tmpsq, sqBlock->list[i].start, max_residues);
+              }
+              else if (status == eslEOF) { // end of file was reached before the next character was seen
                 sqBlock->complete = TRUE;
                 status = eslOK;
               }
@@ -1770,17 +1774,10 @@ esl_sqfile_ReadBlock(ESL_SQFILE *sqfp, ESL_SQ_BLOCK *sqBlock, int max_residues, 
              * that will be returned by the next ReadWindow call. Can just use a tmp sq, after setting
              *  a couple values ReadWindow needs to see for correct processing.
              */
-            esl_sq_Reuse(tmpsq);
-            tmpsq->start =  sqBlock->list[i].start ;
-            tmpsq->C = 0;
-            status = esl_sqfile_ReadWindow(sqfp, 0, max_residues, tmpsq);
-
-            if (status != eslEOD) {
+            if ((status = burn_window_eod(sqfp, tmpsq, sqBlock->list[i].start, max_residues)) != eslOK) {
               if (tmpsq) esl_sq_Destroy(tmpsq);
-              return status; //surprising
+              return status;
             }
-            //sqBlock->list[i].L = tmpsq->L;
-            status = eslOK;
           }
         }
     }
@@ -3644,14 +3641,15 @@ seebuf(ESL_SQFILE *sqfp, ESL_SQ *sq, int64_t maxn, int64_t *opt_nres)
 }
 
 /* skip_whitespace()
- * Skip forward until one of three conditions is met:
+ * Skip forward over whitespace, and over characters that the format
+ * ignores in sequence data (such as the coordinates at the end of
+ * each EMBL sequence line), until one of three conditions is met:
  *
  * (1) end of the sequence record (a character indicating
- *     the beginning of a new sequence); set sqfp->bpos
- *     to the beginning of the new record, and return eslEOD;
- * (2) a non-whitespace character in the current sequence is
- *     reached that does not indicate the end of a sequence
- *     record; set sqfp->bpos to that character's position,
+ *     the end of the record); set sqfp->bpos to that
+ *     character, and return eslEOD;
+ * (2) any other character, such as a residue in the current
+ *     sequence; set sqfp->bpos to that character's position,
  *     and return eslOK;
  * (3) end of file;  return eslEOF.
  *
@@ -3671,7 +3669,7 @@ skip_whitespace(ESL_SQFILE *sqfp)
   c = (int) sqfp->buf[sqfp->bpos];
   x  = sqfp->inmap[c];
 
-  while ( isspace(c) ) {
+  while ( isspace(c) || x == eslDSQ_IGNORED ) {
     if (c == '\n' && ! sqfp->is_linebased && sqfp->linenumber != -1) sqfp->linenumber++;  // in line-based mode, loadbuf() counts lines
     sqfp->bpos++;
 
@@ -3684,6 +3682,36 @@ skip_whitespace(ESL_SQFILE *sqfp)
   }
   if (x == eslDSQ_EOD) return eslEOD;
   return eslOK;
+}
+
+/* burn_window_eod()
+ * Used by long-target ReadBlock() when it has read the last window of
+ * a sequence, and <sqfp> is at the end of its record: make the
+ * ReadWindow() call that returns <eslEOD>, using scratch <tmpsq>, so
+ * the end of the record is parsed (the format's parse_end(), which for
+ * example consumes EMBL's // line) and <sqfp> is left ready for the
+ * next record, as after a serial ReadWindow() read. <start> is the
+ * start of the sequence's last window (nonzero), so that ReadWindow()
+ * continues the sequence rather than starting a new one; <W> is any
+ * window size.
+ *
+ * Returns <eslOK> on success; <eslEFORMAT> on a parse error at the end
+ * of the record.
+ *
+ * Throws <eslEINCONCEIVABLE> if there are residues left in the
+ * sequence after all.
+ */
+static int
+burn_window_eod(ESL_SQFILE *sqfp, ESL_SQ *tmpsq, int64_t start, int W)
+{
+  int status;
+
+  esl_sq_Reuse(tmpsq);
+  tmpsq->start = start;
+  tmpsq->C     = 0;
+  status = esl_sqfile_ReadWindow(sqfp, 0, W, tmpsq);
+  if (status == eslOK) ESL_EXCEPTION(eslEINCONCEIVABLE, "expected the end of a sequence record, found more residues");
+  return (status == eslEOD ? eslOK : status);
 }
 
 
