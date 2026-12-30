@@ -7765,6 +7765,243 @@ utest_chunked_errors(ESL_ALPHABET *abc)
   esl_sq_Destroy(sq);
 }
 
+
+/* Unit test for esl_sqfile_ReadBlock() in long-target mode: the
+ * windows it returns, read the way a threaded nucleotide search
+ * (Infernal cmsearch, HMMER nhmmer) reads a target file, must be the
+ * windows of the right sequences, and with <max_init_window> TRUE they
+ * must be the same windows that serial ReadWindow() calls give.
+ */
+struct rbtest_win_s { int64_t idx, start, end, C, W, n; };
+
+/* rbtest_write_file()
+ * Write <nseq> random DNA sequences of lengths <len[]> to a new
+ * tmpfile in <format> (FASTA, EMBL, or GenBank), 60 residues per line.
+ */
+static void
+rbtest_write_file(ESL_RANDOMNESS *r, const int *len, int nseq, int format, char *tmpfile)
+{
+  FILE *fp   = NULL;
+  char *text = NULL;
+  int   i, k;
+
+  strcpy(tmpfile, "esltmpXXXXXX");
+  if (esl_tmpfile_named(tmpfile, &fp) != eslOK) esl_fatal("failed to make tmpfile");
+  for (i = 0; i < nseq; i++)
+    {
+      if ((text = realloc(text, sizeof(char) * (len[i]+1))) == NULL) esl_fatal("realloc failed");
+      for (k = 0; k < len[i]; k++) text[k] = "acgt"[esl_rnd_Roll(r, 4)];
+      text[len[i]] = '\0';
+
+      switch (format) {
+      case eslSQFILE_FASTA:
+        fprintf(fp, ">seq%d\n", i);
+        for (k = 0; k < len[i]; k += 60) fprintf(fp, "%.*s\n", ESL_MIN(60, len[i]-k), text+k);
+        break;
+      case eslSQFILE_EMBL:
+        fprintf(fp, "ID   seq%d; SV 1; linear; DNA; STD; UNC; %d BP.\nSQ   Sequence %d BP;\n", i, len[i], len[i]);
+        chunktest_write_seqlines(fp, text, len[i], FALSE);
+        fputs("//\n", fp);
+        break;
+      case eslSQFILE_GENBANK:
+        fprintf(fp, "LOCUS       seq%d               %d bp    DNA     linear   UNC 01-JAN-2000\nORIGIN\n", i, len[i]);
+        chunktest_write_seqlines(fp, text, len[i], TRUE);
+        fputs("//\n", fp);
+        break;
+      default: esl_fatal("rbtest_write_file(): no writer for that format");
+      }
+    }
+  fclose(fp);
+  free(text);
+}
+
+/* rbtest_check_window()
+ * Check window <sq>, said to be from sequence <idx>, against the
+ * expected sequences <exp> read with Read(): right name, consistent
+ * coords, right residues, and its new residues start right after the
+ * last window of that sequence, which ended at <last_end[idx]>.
+ */
+static void
+rbtest_check_window(ESL_SQ *sq, int64_t idx, ESL_SQ **exp, int nexp, int64_t *last_end, const char *msg)
+{
+  if (idx < 0 || idx >= nexp)                     esl_fatal("%s: window has seq index %" PRId64 ", out of range", msg, idx);
+  if (strcmp(sq->name, exp[idx]->name) != 0)      esl_fatal("%s: window of %s has seq index %" PRId64 ", which is %s", msg, sq->name, idx, exp[idx]->name);
+  if (sq->n == 0) return;                         // ReadBlock() includes zero-length records in a block
+  if (sq->n != sq->end - sq->start + 1 || sq->W != sq->n - sq->C || sq->C < 0)
+    esl_fatal("%s: bad coords for window of %s", msg, sq->name);
+  if (sq->start + sq->C != last_end[idx] + 1)     esl_fatal("%s: window of %s isn't contiguous with the previous one", msg, sq->name);
+  if (sq->end > exp[idx]->n)                      esl_fatal("%s: window of %s ends past the sequence end", msg, sq->name);
+  if (memcmp(sq->dsq+1, exp[idx]->dsq + sq->start, sizeof(ESL_DSQ) * sq->n) != 0)
+    esl_fatal("%s: wrong residues in window %" PRId64 "..%" PRId64 " of %s", msg, sq->start, sq->end, sq->name);
+  last_end[idx] = sq->end;
+}
+
+/* rbtest_check_complete()
+ * Each sequence's windows must have reached its end.
+ */
+static void
+rbtest_check_complete(ESL_SQ **exp, int nexp, int64_t *last_end, const char *msg)
+{
+  int i;
+  for (i = 0; i < nexp; i++)
+    if (last_end[i] != exp[i]->n) esl_fatal("%s: windows of %s end at %" PRId64 ", not at its length %" PRId64, msg, exp[i]->name, last_end[i], exp[i]->n);
+}
+
+/* rbtest_serial_windows()
+ * Read <tmpfile> with ReadWindow(), context <C> and window <W>, the
+ * way a serial search does; check each window, and return them in
+ * <*ret_win>, <*ret_nwin>.
+ */
+static void
+rbtest_serial_windows(ESL_ALPHABET *abc, char *tmpfile, int format, int C, int W, ESL_SQ **exp, int nexp, struct rbtest_win_s **ret_win, int *ret_nwin, const char *msg)
+{
+  ESL_SQFILE          *sqfp     = NULL;
+  ESL_SQ              *sq       = esl_sq_CreateDigital(abc);
+  struct rbtest_win_s *win      = NULL;
+  int64_t             *last_end = NULL;
+  int64_t              idx      = 0;
+  int                  nwin     = 0;
+  int                  nalloc   = 0;
+  int                  status;
+
+  if ((last_end = calloc(nexp, sizeof(int64_t))) == NULL)            esl_fatal("calloc failed");
+  if (esl_sqfile_OpenDigital(abc, tmpfile, format, NULL, &sqfp) != eslOK) esl_fatal("%s: open failed", msg);
+  while ((status = esl_sqfile_ReadWindow(sqfp, C, W, sq)) == eslOK || status == eslEOD)
+    {
+      if (status == eslEOD) { idx++; esl_sq_Reuse(sq); continue; }
+      rbtest_check_window(sq, idx, exp, nexp, last_end, msg);
+      if (nwin == nalloc) {
+        nalloc = (nalloc ? 2 * nalloc : 64);
+        if ((win = realloc(win, sizeof(struct rbtest_win_s) * nalloc)) == NULL) esl_fatal("realloc failed");
+      }
+      win[nwin].idx = idx;   win[nwin].start = sq->start; win[nwin].end = sq->end;
+      win[nwin].C   = sq->C; win[nwin].W     = sq->W;     win[nwin].n   = sq->n;
+      nwin++;
+    }
+  if (status != eslEOF) esl_fatal("%s: serial ReadWindow() failed: %s", msg, esl_sqfile_GetErrorBuf(sqfp));
+  if (idx != nexp)      esl_fatal("%s: serial ReadWindow() saw %" PRId64 " sequences, not %d", msg, idx, nexp);
+  rbtest_check_complete(exp, nexp, last_end, msg);
+
+  esl_sqfile_Close(sqfp);
+  esl_sq_Destroy(sq);
+  free(last_end);
+  *ret_win  = win;
+  *ret_nwin = nwin;
+}
+
+/* rbtest_block_windows()
+ * Read <tmpfile> with ReadBlock() in long-target mode, the way
+ * Infernal's cmsearch and HMMER's nhmmer threaded readers do: when a
+ * block ends with an incomplete sequence, its last window goes back in
+ * as the first entry of the next block, with C set to the context
+ * wanted, and that entry continues the same sequence index. Check each
+ * window; if <cmp_win> is non-NULL, it must also be the same as serial
+ * window <cmp_win[k]> (empty records skipped).
+ */
+static void
+rbtest_block_windows(ESL_ALPHABET *abc, char *tmpfile, int format, int C, int W, int miw, int blocksize, ESL_SQ **exp, int nexp, struct rbtest_win_s *cmp_win, int ncmp, const char *msg)
+{
+  ESL_SQFILE   *sqfp         = NULL;
+  ESL_SQ_BLOCK *block        = esl_sq_CreateDigitalBlock(blocksize, abc);
+  ESL_SQ       *tmpsq        = esl_sq_CreateDigital(abc);
+  ESL_SQ       *sq           = NULL;
+  int64_t      *last_end     = NULL;
+  int64_t       nseqs        = 0;
+  int           prv_complete = TRUE;
+  int           k            = 0;
+  int           i;
+  int           status;
+
+  if ((last_end = calloc(nexp, sizeof(int64_t))) == NULL)            esl_fatal("calloc failed");
+  if (esl_sqfile_OpenDigital(abc, tmpfile, format, NULL, &sqfp) != eslOK) esl_fatal("%s: open failed", msg);
+  block->complete = TRUE;
+  while (1)
+    {
+      for (i = 0; i < block->count; i++) esl_sq_Reuse(block->list + i);
+      if (! prv_complete) { esl_sq_Copy(tmpsq, block->list); block->complete = FALSE; block->list->C = C; }
+
+      if ((status = esl_sqfile_ReadBlock(sqfp, block, W, -1, miw, TRUE)) != eslOK) break;
+      if (! block->complete) esl_sq_Copy(block->list + (block->count-1), tmpsq);
+
+      for (i = 0; i < block->count; i++)
+        {
+          sq = block->list + i;
+          rbtest_check_window(sq, nseqs + i, exp, nexp, last_end, msg);
+          if (cmp_win && sq->n > 0)
+            {
+              if (k >= ncmp) esl_fatal("%s: more windows than serial ReadWindow() gives", msg);
+              if (cmp_win[k].idx != nseqs + i || cmp_win[k].start != sq->start || cmp_win[k].end != sq->end ||
+                  cmp_win[k].C   != sq->C     || cmp_win[k].W     != sq->W     || cmp_win[k].n   != sq->n)
+                esl_fatal("%s: window %d differs from serial ReadWindow()'s", msg, k);
+              k++;
+            }
+        }
+      nseqs       += (block->complete ? block->count : block->count-1);
+      prv_complete = block->complete;
+    }
+  if (status != eslEOF)       esl_fatal("%s: ReadBlock() failed: %s", msg, esl_sqfile_GetErrorBuf(sqfp));
+  if (nseqs != nexp)          esl_fatal("%s: ReadBlock() counted %" PRId64 " sequences, not %d", msg, nseqs, nexp);
+  if (cmp_win && k != ncmp)   esl_fatal("%s: %d windows, not the %d that serial ReadWindow() gives", msg, k, ncmp);
+  rbtest_check_complete(exp, nexp, last_end, msg);
+
+  esl_sqfile_Close(sqfp);
+  esl_sq_DestroyBlock(block);
+  esl_sq_Destroy(tmpsq);
+  free(last_end);
+}
+
+/* utest_readblock_windows()
+ *
+ * Long-target ReadBlock() in FASTA, EMBL and GenBank, over a range of
+ * window sizes, contexts and block sizes, with <max_init_window> TRUE
+ * (compared to serial ReadWindow() windows) and FALSE. Fixture 0 has a
+ * record that's shorter than the request and fills the block as it
+ * ends; fixture 1, at W=50, a record exactly as long as the request.
+ * Both are cases where an EMBL record's end used to be missed: in the
+ * first, its // wasn't consumed, so the next ReadBlock() failed; in
+ * the second, its trailing coordinate made it look incomplete, so the
+ * next record got the same sequence index.
+ */
+static void
+utest_readblock_windows(ESL_RANDOMNESS *r, ESL_ALPHABET *abc)
+{
+  char   msg[256];
+  int    fmt[]     = { eslSQFILE_FASTA, eslSQFILE_EMBL, eslSQFILE_GENBANK };
+  int    len0[]    = { 30, 25, 10 };
+  int    len1[]    = { 50, 120, 51, 13, 5 };
+  int    len2[]    = { 50, 25, 30, 0, 60, 120, 1, 59, 61, 100, 0, 7 };
+  struct { const int *len; int nseq; } fixture[] = { { len0, 3 }, { len1, 5 }, { len2, 12 } };
+  int    Wv[]      = { 10, 25, 30, 50, 60, 61 };
+  int    Cv[]      = { 0, 7, 30 };
+  int    blocksz[] = { 3, 100 };
+  char   tmpfile[32];
+  ESL_SQ             **exp  = NULL;
+  struct rbtest_win_s *win  = NULL;
+  int    nexp, nwin;
+  int    f, x, w, c, b, miw;
+
+  for (f = 0; f < (int) (sizeof(fmt) / sizeof(int)); f++)
+    for (x = 0; x < (int) (sizeof(fixture) / sizeof(fixture[0])); x++)
+      {
+        rbtest_write_file(r, fixture[x].len, fixture[x].nseq, fmt[f], tmpfile);
+        if (chunktest_read_serial(abc, tmpfile, fmt[f], &exp, &nexp, NULL) != eslEOF || nexp != fixture[x].nseq)
+          esl_fatal("ReadBlock windows utest: serial Read() failed");
+
+        for (w = 0; w < (int) (sizeof(Wv) / sizeof(int)); w++)
+          for (c = 0; c < (int) (sizeof(Cv) / sizeof(int)); c++)
+            {
+              snprintf(msg, 256, "ReadBlock windows utest failed (%s, fixture %d, W=%d, C=%d)", esl_sqfile_DecodeFormat(fmt[f]), x, Wv[w], Cv[c]);
+              rbtest_serial_windows(abc, tmpfile, fmt[f], Cv[c], Wv[w], exp, nexp, &win, &nwin, msg);
+              for (b = 0; b < (int) (sizeof(blocksz) / sizeof(int)); b++)
+                for (miw = 0; miw <= 1; miw++)
+                  rbtest_block_windows(abc, tmpfile, fmt[f], Cv[c], Wv[w], miw, blocksz[b], exp, nexp, (miw ? win : NULL), nwin, msg);
+              free(win);
+            }
+        chunktest_free_sqs(exp, nexp);
+        remove(tmpfile);
+      }
+}
+
 #endif /*eslSQFILE_TESTDRIVE*/
 /*------------------ end, unit tests ----------------------------*/
 
@@ -7871,6 +8108,7 @@ main(int argc, char **argv)
   utest_chunked_fixtures(abc);
   utest_chunked_errors (abc);
   utest_stream_offsets (abc);
+  utest_readblock_windows(r, abc);
 
   for (i = 0; i < N; i++) esl_sq_Destroy(sqarr[i]);
   free(sqarr);
